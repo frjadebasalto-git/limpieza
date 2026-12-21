@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Limpieza Basalto</title>
+<meta name="claude:search" content="App móvil para el personal de limpieza de un fraccionamiento: muestra las actividades del día y de la semana, registra inicio y término con fotos de antes y después, pausas, calidad del agua de alberca e incidencias. Funciona sin conexión y envía todo al recuperar Wi-Fi. Diseño de app de checklist con tarjetas por estado.">
+<meta name="theme-color" content="#1C2321">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Limpieza">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#F2F4F2,#0F1412);--card:light-dark(#FFFFFF,#18201D);--ink:light-dark(#1C2321,#E8EEEB);--mut:light-dark(#56605B,#9FAAA5);--line:light-dark(#DDE3DF,#2A3430);--jade:light-dark(#1F7A5C,#4FC79A);--jade-ink:light-dark(#FFFFFF,#0B1F17);--top:#1C2321;--blue:light-dark(#1D4ED8,#7EA2FF);--blue-bg:light-dark(#E8EFFE,#1A2440);--amb:light-dark(#8A5300,#F0B45A);--amb-bg:light-dark(#FDF3E1,#33260F);--red:light-dark(#A61B1B,#FF8A8A);--red-bg:light-dark(#FCEBEB,#3A1717);--grn:light-dark(#166534,#7BD9A0);--grn-bg:light-dark(#E7F5EC,#12301F);--gry-bg:light-dark(#EEF0F2,#232B28)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+h1,h2,h3{margin:0;line-height:1.15}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#top{background:var(--top);color:#fff;padding:calc(env(safe-area-inset-top) + 14px) 18px 16px}
+#top .row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#top small{color:#B9C4BE;font-size:13px}
+#top h1{font-size:24px;font-weight:650}
+.ico{width:44px;height:44px;border-radius:12px;border:1px solid #3B4743;background:transparent;color:#fff;display:grid;place-items:center}
+#prog{margin-top:14px;display:grid;gap:7px}
+#prog .bar{height:9px;border-radius:9px;background:#34403B;overflow:hidden}
+#prog .bar i{display:block;height:100%;background:#4FC79A;border-radius:9px;width:0}
+#sync{margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:12px;background:#26302C;font-size:14px}
+#sync button{min-height:40px;padding:0 14px;border-radius:10px;border:0;background:#4FC79A;color:#0B1F17;font-weight:650}
+#sync button:disabled{opacity:.5}
+#demo{background:var(--amb-bg);color:var(--amb);font-size:13px;padding:8px 18px}
+</style>
+<header id="top" class="hide">
+  <div class="row">
+    <div><small id="fechaTxt"></small><h1 id="hola">Hola</h1></div>
+    <button class="ico" id="btnAjustes" aria-label="Ajustes"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  </div>
+  <div id="prog"><div class="row" style="font-size:14px"><b id="progTxt"></b><small id="jornadaTxt"></small></div><div class="bar"><i id="progBar"></i></div></div>
+  <div id="sync"><span id="syncTxt">Todo enviado</span><button id="btnEnviar">Enviar ahora</button></div>
+</header>
+<div id="demo" class="hide">Modo demostración: datos de ejemplo guardados solo en este teléfono.</div>
+
+<style>
+main{padding:14px 16px calc(env(safe-area-inset-bottom) + 96px);max-width:640px;margin:0 auto}
+.tabs{display:flex;gap:8px;margin-bottom:12px}
+.tabs button{flex:1;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:600}
+.tabs button[aria-pressed=true]{background:var(--jade);color:var(--jade-ink);border-color:var(--jade)}
+.card{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:10px}
+.card h3{font-size:16px;font-weight:650;margin:6px 0 3px}
+.meta{font-size:13px;color:var(--mut)}
+.pill{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:650;white-space:nowrap}
+.row2{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.st-pendiente{background:var(--gry-bg);color:var(--mut)}
+.st-en_proceso{background:var(--blue-bg);color:var(--blue)}
+.st-en_pausa,.st-por_validar{background:var(--amb-bg);color:var(--amb)}
+.st-validada{background:var(--grn-bg);color:var(--grn)}
+.st-rechazada,.st-vencida{background:var(--red-bg);color:var(--red)}
+.st-no_realizada{background:var(--gry-bg);color:var(--red)}
+.card.on{border:2px solid var(--blue)}
+.card.extra{border:2px solid var(--amb);background:var(--amb-bg)}
+.sec{font-size:13px;font-weight:650;color:var(--mut);margin:16px 2px 8px}
+.empty{text-align:center;color:var(--mut);padding:30px 10px}
+.big{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:54px;border-radius:14px;border:0;background:var(--jade);color:var(--jade-ink);font-weight:650;font-size:16px}
+.big.sec2{background:var(--card);color:var(--ink);border:2px solid var(--ink)}
+.big.warn{background:transparent;color:var(--red);border:0;min-height:44px;font-weight:600}
+.big:disabled{opacity:.45}
+.weekday{display:flex;justify-content:space-between;align-items:center}
+</style>
+<main id="app"></main>
+
+<style>
+#bottom{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 16px calc(env(safe-area-inset-bottom) + 10px);display:flex;gap:10px}
+#bottom button{flex:1;min-height:50px;border-radius:12px;font-weight:650;border:2px solid var(--ink);background:var(--card)}
+</style>
+<nav id="bottom" class="hide">
+  <button id="btnInc">Reportar incidencia</button>
+  <button id="btnSalida">Registrar salida</button>
+</nav>
+
+<style>
+#sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+#sheet>div{background:var(--card);width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 18px calc(env(safe-area-inset-bottom) + 18px)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{min-height:44px;padding:0 16px;border-radius:99px;border:1px solid var(--line);background:var(--bg)}
+.chips button[aria-pressed=true]{background:var(--jade);color:var(--jade-ink);border-color:var(--jade)}
+label.f{display:grid;gap:6px;font-size:14px;font-weight:600;margin-top:12px}
+input.t,select.t,textarea.t{width:100%;min-height:46px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-size:16px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.slot{position:relative;aspect-ratio:3/4;border-radius:12px;overflow:hidden;background:var(--gry-bg);display:grid;place-items:center;color:var(--mut);font-size:12px;text-align:center;border:2px dashed var(--line)}
+.slot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.slot.ok{border:0}
+.slot button{position:absolute;top:4px;right:4px;width:30px;height:30px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff}
+.cam{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;min-height:54px;border-radius:14px;background:var(--top);color:#fff;font-weight:650;margin-top:10px;overflow:hidden}
+.cam input{position:absolute;inset:0;opacity:0;font-size:0}
+.timer{border-radius:18px;padding:20px;text-align:center;color:#fff;margin:14px 0}
+.timer b{display:block;font-size:54px;font-weight:650;letter-spacing:-1px;line-height:1.05;font-variant-numeric:tabular-nums}
+.timer small{color:rgba(255,255,255,.82);font-size:13px}
+.items{margin:10px 0 0;padding:0;list-style:none;font-size:14px}
+.items li{padding:6px 0;border-bottom:1px solid var(--line);display:flex;gap:8px}
+.items li b{flex:none;color:var(--mut);font-weight:600;width:48px}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 84px);margin:auto;max-width:480px;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;font-size:14px;z-index:30;text-align:center}
+</style>
+<div id="sheet" class="hide"><div id="sheetBody"></div></div>
+<div id="toast" class="hide"></div>
+
+<script>
+{
+/* ============ Datos de ejemplo (catálogo de servicios, modo demostración) ============ */
+// [id, actividad, área, días (L M X J V S y D=domingo admin), evidencia (A antes/después, F 1 foto, D datos+foto, U automática), bloque, min estándar]
+const CAT = [
+["AL-01","Toma de muestras y validación de calidad del agua","Alberca","LMXJVSD","D","Apertura de alberca",10],
+["AL-02","Registro de resultados de muestras","Alberca","LMXJVSD","U","Apertura de alberca",2],
+["AL-03","Encendido de bombas de filtración","Alberca","LMXJVSD","F","Apertura de alberca",5],
+["AL-04","Encendido de caldera para control de temperatura","Alberca","LMXJVSD","F","Apertura de alberca",5],
+["AL-06","Retiro de cubierta térmica","Alberca","LMXJVSD","F","Apertura de alberca",10],
+["AL-07","Aspirado del fondo","Alberca","X","A","",60],
+["AL-08","Cepillado de paredes y fondo","Alberca","M","A","",45],
+["AL-09","Limpieza de filtros y retrolavado","Alberca","J","F","",30],
+["SA-01","Lavado y desinfección de sanitarios","Sanitarios","LMXJVS","A","Sanitarios diario",20],
+["SA-02","Limpieza de lavabos, espejos y superficies","Sanitarios","LMXJVS","A","Sanitarios diario",10],
+["SA-03","Barrido y trapeado de pisos","Sanitarios","LMXJVS","A","Sanitarios diario",10],
+["SA-04","Vaciado de botes de basura","Sanitarios","LMXJVS","A","Sanitarios diario",5],
+["SA-05","Reposición de papel, jabón y consumibles","Sanitarios","LMXJVS","F","Sanitarios diario",5],
+["SA-06","Limpieza profunda de sanitarios","Sanitarios","MV","A","",60],
+["AS-01","Lavado profundo de parrillas y barras","Asadores","L","A","",60],
+["AS-02","Retiro de cenizas y residuos","Asadores","S","A","",20],
+["AS-03","Limpieza de superficies y mobiliario","Asadores","LJ","A","",20],
+["VI-01","Barrido de vialidades, circuito 100","Vialidades y perímetros","LXV","A","",60],
+["VI-02","Barrido de vialidades, circuito 200","Vialidades y perímetros","LXV","A","",60],
+["VI-03","Barrido de vialidades, circuito 300","Vialidades y perímetros","MJS","A","",60],
+["VI-04","Barrido del perímetro frontal","Vialidades y perímetros","MJV","A","",30],
+["VI-05","Limpieza de banqueta exterior frontal","Vialidades y perímetros","MJV","A","",20],
+["VI-06","Retiro de residuos visibles en vialidades y accesos","Vialidades y perímetros","LMXJVS","F","",15],
+["CC-01","Barrido de explanadas y amenidades","Casa Club y amenidades","MJS","A","",40],
+["CC-02","Limpieza de accesos comunes","Casa Club y amenidades","MJS","A","",20],
+["CC-03","Limpieza interior de ventanales","Casa Club y amenidades","XV","A","Ventanales",30],
+["CC-04","Limpieza exterior de ventanales","Casa Club y amenidades","XV","A","Ventanales",30],
+["CC-05","Limpieza general del interior de Casa Club","Casa Club y amenidades","LMXJVS","A","Casa Club diario",40],
+["CC-06","Limpieza y desinfección de mobiliario común","Casa Club y amenidades","LMXJVS","A","Casa Club diario",15],
+["RE-01","Recolección de basura de áreas comunes","Residuos","LJ","F","Recolección de basura",30],
+["RE-02","Limpieza general del cuarto de basura","Residuos","LXV","A","",30],
+["RE-03","Traslado de residuos al área designada","Residuos","LJ","F","Recolección de basura",15],
+["JA-01","Barrido y retiro de hojas en áreas verdes comunes","Áreas verdes","MV","A","",45],
+["JA-02","Riego general de áreas verdes comunes","Áreas verdes","LXV","F","Riego",45],
+["JA-03","Riego de área exterior de casa 103","Áreas verdes","LJ","F","Riego",10],
+["JA-04","Riego de área exterior de casa 106","Áreas verdes","LJ","F","Riego",10],
+["JA-05","Barrido de banqueta y acceso exterior de casa 114","Áreas verdes","MV","A","",10],
+["CO-01","Apoyo general relacionado con áreas comunes","Control operativo","XS","A","",30],
+["CO-02","Registro de actividades mediante checklist","Control operativo","LMXJVS","U","",5],
+["CO-04","Registro y firma de cumplimiento","Control operativo","LMXJVS","U","",2],
+["CO-05","Entrega de reporte a la administración","Control operativo","S","U","",0]];
+const EV = {A:"Antes y después",F:"1 foto",D:"Registro de datos + foto",U:"Automático en la app"};
+const INSTR = {"SA-01":"Lavar y desinfectar tazas, mingitorios y regaderas.","VI-01":"Barrer completo el circuito 100 y retirar hojas y basura de las orillas.","AL-01":"Tomar la muestra a 30 cm de profundidad lejos de las boquillas y anotar cloro, pH y temperatura."};
+const LETRA = ["D","L","M","X","J","V","S"]; // getDay(): 0 = domingo
+const MOTIVOS_PAUSA = ["Comida","Lluvia","Interrupción","Otra tarea"];
+const MOTIVOS_NO = ["Falta de material","Clima","Área ocupada","Sin acceso","Otro"];
+const TIPOS_INC = ["Fuga de agua","Luminaria","Basura acumulada","Daño en área común","Otro"];
+const ZONAS = ["Alberca","Sanitarios","Asadores","Circuito 100","Circuito 200","Circuito 300","Perímetro frontal","Casa Club","Cuarto de basura","Áreas verdes"];
+const VERSION = "0.3.1";
+// Servidor de producción (Apps Script de frjadebasalto). Vacío = modo demostración.
+const SERVIDOR = "https://script.google.com/macros/s/AKfycbyCgLHQMhj_Xn-0e_huWs5NHqzWQkraOCjFkz9F_Wz4j0T3PbaU6207uXTvkRgO4QfB/exec";
+
+/* ============ Utilidades ============ */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad = n => String(n).padStart(2, "0");
+const fechaStr = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const hoy = () => fechaStr(new Date());
+const deStr = s => { const [y,m,d] = s.split("-").map(Number); return new Date(y, m-1, d, 12); };
+const sumar = (s, n) => { const d = deStr(s); d.setDate(d.getDate()+n); return fechaStr(d); };
+const isoLocal = (d = new Date()) => { const o = -d.getTimezoneOffset(), s = o >= 0 ? "+" : "-"; return `${fechaStr(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${s}${pad(Math.floor(Math.abs(o)/60))}:${pad(Math.abs(o)%60)}`; };
+const hora = iso => { const d = new Date(iso); return `${d.getHours()}:${pad(d.getMinutes())}`; };
+const DIAS = ["domingo","lunes","martes","miércoles","jueves","viernes","sábado"];
+const MESES = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+const fechaLarga = s => { const d = deStr(s); return `${DIAS[d.getDay()][0].toUpperCase()+DIAS[d.getDay()].slice(1)} ${d.getDate()} de ${MESES[d.getMonth()]}`; };
+const uid = p => p + "-" + Math.random().toString(36).slice(2, 8).toUpperCase() + Date.now().toString(36).slice(-4).toUpperCase();
+const mmss = ms => { const t = Math.max(0, Math.floor(ms/1000)); const h = Math.floor(t/3600), m = Math.floor(t%3600/60), s = t%60; return h ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`; };
+function toast(t) { const el = $("toast"); el.textContent = t; el.classList.remove("hide"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.add("hide"), 2600); }
+
+/* ============ Almacenamiento local (estado en localStorage, fotos en IndexedDB) ============ */
+const LS = "limpieza_basalto_v1";
+let S = null;
+function nuevoEstado() { return { cfg: { url: SERVIDOR, persona: null, token: "" }, dias: {}, local: {}, cola: [], asistencia: {}, indic: [], fotosMeta: {}, porValidar: [] }; }
+function guardar() { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {} }
+function cargar() { try { const t = localStorage.getItem(LS); if (t) return JSON.parse(t); } catch (e) {} return null; }
+const memFotos = new Map();
+let idb = null;
+function abrirIdb() { return new Promise(res => { try { const r = indexedDB.open("limpieza_fotos", 1); r.onupgradeneeded = () => r.result.createObjectStore("f"); r.onsuccess = () => { idb = r.result; res(); }; r.onerror = () => res(); } catch (e) { res(); } }); }
+function fotoPut(id, val) { memFotos.set(id, val); if (!idb) return; try { idb.transaction("f", "readwrite").objectStore("f").put(val, id); } catch (e) {} }
+function fotoDel(id) { const v = memFotos.get(id); if (v) memFotos.set(id, { thumb: v.thumb }); if (!idb) return; try { idb.transaction("f", "readwrite").objectStore("f").put({ thumb: v && v.thumb }, id); } catch (e) {} }
+function cargarFotos() { return new Promise(res => { if (!idb) return res(); try { const st = idb.transaction("f").objectStore("f"); const r = st.openCursor(); r.onsuccess = () => { const c = r.result; if (c) { memFotos.set(c.key, c.value); c.continue(); } else res(); }; r.onerror = () => res(); } catch (e) { res(); } }); }
+const demo = () => !S.cfg.url;
+const asisKey = f => (S.cfg.persona?.id || "") + "|" + f;
+
+/* ============ Semana de ejemplo ============ */
+function generarDemo(desde) {
+  for (let i = 0; i < 7; i++) {
+    const f = sumar(desde, i), L = LETRA[deStr(f).getDay()];
+    if (S.dias[f]) continue;
+    S.dias[f] = CAT.filter(c => c[3].includes(L) && (L !== "D" || S.cfg.persona?.rol === "admin")).map(c => ({ id: `P-${f}-${c[0]}`, actividad_id: c[0], actividad: c[1], area: c[2], evidencia: EV[c[4]], bloque: c[5], min_estandar: c[6], estado: "pendiente", instrucciones: INSTR[c[0]] || "" }));
+  }
+  const f0 = desde;
+  if (S.dias[f0] && !S.dias[f0].some(a => a.tipo === "extra")) {
+    S.dias[f0].unshift({ id: `P-${f0}-EXTRA`, actividad_id: "EXTRA", actividad: "Limpiar derrame frente a casa 42", area: "Calles y banquetas", evidencia: EV.A, bloque: "", min_estandar: 20, estado: "pendiente", tipo: "extra", extra: { solicitada_por: "Administración", prioridad: "Alta", fecha_limite: "13:00" } });
+    const ej = S.dias[f0].find(a => a.actividad_id === "AS-01");
+    if (ej) { ej.estado = "rechazada"; ej.motivo_rechazo = "Quedó grasa en la parrilla del asador 2."; }
+  }
+}
+
+/* ============ Tarjetas: agrupar por bloque ============ */
+function tarjetas(f) {
+  const lista = (S.dias[f] || []).map(a => Object.assign({}, a, S.local[a.id] || {}));
+  const grupos = [], porBloque = {};
+  lista.forEach(a => {
+    if (a.evidencia === EV.U && !a.bloque) return; // automáticas sueltas no se trabajan
+    const k = a.bloque ? "B:" + a.bloque : "A:" + a.id;
+    if (!porBloque[k]) { porBloque[k] = { key: k, titulo: a.bloque || a.actividad, items: [], extra: a.extra || null, tipo: a.tipo }; grupos.push(porBloque[k]); }
+    porBloque[k].items.push(a);
+  });
+  grupos.forEach(g => {
+    const it = g.items, est = it.map(a => a.estado);
+    g.estado = ["en_proceso","en_pausa","rechazada","pendiente","por_validar","no_realizada","vencida","validada"].find(e => est.includes(e)) || "pendiente";
+    if (est.every(e => e === "validada")) g.estado = "validada";
+    g.min = it.reduce((s, a) => s + (Number(a.min_estandar) || 0), 0);
+    g.antes = it.some(a => a.evidencia === EV.A);
+    g.agua = it.some(a => a.actividad_id === "AL-01");
+    g.ids = it.filter(a => a.evidencia !== EV.U).map(a => a.id);
+    g.autoIds = it.filter(a => a.evidencia === EV.U).map(a => a.id);
+    g.motivo = it.map(a => a.motivo_rechazo).filter(Boolean)[0] || "";
+    g.instr = it.map(a => a.instrucciones).filter(Boolean).join(" ");
+    g.sub = g.items.length > 1 ? g.items.map(a => a.actividad_id).join(" · ") : g.items[0].actividad_id + " · " + g.items[0].area;
+    g.inicio = it.map(a => a.inicio).filter(Boolean).sort()[0];
+    g.fin = it.map(a => a.fin).filter(Boolean).sort().pop();
+    g.pausas = (it[0].pausas || []);
+    g.fotos = it[0].fotos || [];
+  });
+  const orden = { en_proceso: 0, en_pausa: 0, rechazada: 1, pendiente: 2, por_validar: 3, no_realizada: 4, vencida: 4, validada: 5 };
+  return grupos.sort((a, b) => (b.tipo === "extra") - (a.tipo === "extra") || orden[a.estado] - orden[b.estado]);
+}
+const ETQ = { pendiente: "Pendiente", en_proceso: "● En proceso", en_pausa: "En pausa", por_validar: "Por validar", validada: "✓ Validada", rechazada: "Rechazada", no_realizada: "No realizada", vencida: "Vencida" };
+const cerrada = e => ["por_validar","validada","no_realizada","vencida"].includes(e);
+
+/* ============ Cronómetro ============ */
+function efectivoMs(g) {
+  if (!g.inicio) return 0;
+  const fin = g.fin ? new Date(g.fin) : new Date();
+  let ms = fin - new Date(g.inicio);
+  g.pausas.forEach(p => { ms -= (p.fin ? new Date(p.fin) : fin) - new Date(p.ini); });
+  return Math.max(0, ms);
+}
+
+/* ============ Cola de envío ============ */
+function encolar(ev) { ev.evento_id = uid("EV"); ev.ts = ev.ts || isoLocal(); S.cola.push(ev); guardar(); pintarSync(); if (navigator.onLine && !demo()) enviar(true); }
+function setLocal(ids, cambios) { ids.forEach(id => { S.local[id] = Object.assign(S.local[id] || {}, cambios); }); }
+async function enviar(silencioso) {
+  if (enviar.corriendo) return;
+  if (!S.cola.length) { if (!silencioso) toast("No hay nada pendiente"); return; }
+  enviar.corriendo = true; pintarSync();
+  try {
+    if (demo()) {
+      await new Promise(r => setTimeout(r, 900));
+      S.cola.forEach(ev => (ev.fotos || []).forEach(fid => fotoDel(fid)));
+      S.cola = [];
+      toast("Demostración: registros enviados");
+    } else {
+      while (S.cola.length) {
+        const lote = S.cola.slice(0, 4);
+        const eventos = lote.map(ev => Object.assign({}, ev, { fotos: (ev.fotos || []).map(fid => { const f = memFotos.get(fid) || {}; const m = S.fotosMeta[fid] || {}; return { momento: m.momento, ts: m.ts, lat: m.lat, lng: m.lng, base64: (f.full || "").split(",")[1] || "" }; }) }));
+        const r = await api({ accion: "sync", token: S.cfg.token, eventos });
+        const okIds = new Set(r.resultados.filter(x => x.ok).map(x => x.evento_id));
+        const malos = r.resultados.filter(x => !x.ok);
+        lote.forEach(ev => { if (okIds.has(ev.evento_id)) (ev.fotos || []).forEach(fid => fotoDel(fid)); });
+        S.cola = S.cola.filter(ev => !okIds.has(ev.evento_id));
+        guardar();
+        if (malos.length) { toast("No se aceptó un registro: " + malos[0].error); break; }
+      }
+      await descargarSemana(true);
+      if (!S.cola.length) toast("Todo enviado");
+    }
+  } catch (e) { if (!silencioso) toast("Sin conexión. Se enviará al tener Wi-Fi."); }
+  enviar.corriendo = false; guardar(); pintarSync(); render();
+}
+async function api(body) {
+  const r = await fetch(S.cfg.url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || "Error del servidor");
+  return j.data;
+}
+async function descargarSemana(silencioso) {
+  if (demo()) { generarDemo(hoy()); return; }
+  try {
+    const d = await api({ accion: "semana", token: S.cfg.token, desde: hoy(), dias: 7 });
+    Object.keys(d.dias).forEach(f => { S.dias[f] = d.dias[f].actividades; });
+    S.indic = d.indicaciones_agua || [];
+    const pendientes = new Set(S.cola.flatMap(ev => ev.programada_ids || []));
+    Object.keys(S.local).forEach(id => { if (!pendientes.has(id)) { const srv = Object.values(S.dias).flat().find(a => a.id === id); if (srv && srv.estado !== "pendiente") { S.local[id].estado = srv.estado; S.local[id].motivo_rechazo = srv.motivo_rechazo || ""; } } });
+    guardar();
+  } catch (e) { if (!silencioso) toast("No se pudo actualizar: " + e.message); }
+}
+
+/* ============ GPS (si el teléfono lo permite) ============ */
+function gps() { return new Promise(res => { try { navigator.geolocation.getCurrentPosition(p => res({ lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6) }), () => res(null), { enableHighAccuracy: true, timeout: 7000, maximumAge: 60000 }); } catch (e) { res(null); } }); }
+
+/* ============ Fotos: comprimir y sellar fecha, hora y lugar ============ */
+function leerImagen(file) { return new Promise((res, rej) => { const img = new Image(); img.onload = () => res(img); img.onerror = rej; img.src = URL.createObjectURL(file); }); }
+async function procesarFoto(file, sello) {
+  const img = await leerImagen(file);
+  const max = 1280, k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+  const w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const x = c.getContext("2d"); x.drawImage(img, 0, 0, w, h);
+  const fs = Math.max(16, Math.round(w / 34)), band = fs * 2.9;
+  x.fillStyle = "rgba(28,35,33,.78)"; x.fillRect(0, h - band, w, band);
+  x.fillStyle = "#fff"; x.font = `600 ${fs}px -apple-system,Segoe UI,sans-serif`;
+  x.fillText(sello[0], fs * .7, h - band + fs * 1.25); x.font = `${fs}px -apple-system,Segoe UI,sans-serif`; x.fillText(sello[1], fs * .7, h - band + fs * 2.4);
+  const full = c.toDataURL("image/jpeg", .7);
+  const t = document.createElement("canvas"), tk = 260 / Math.max(w, h); t.width = Math.round(w * tk); t.height = Math.round(h * tk);
+  t.getContext("2d").drawImage(c, 0, 0, t.width, t.height);
+  URL.revokeObjectURL(img.src);
+  return { full, thumb: t.toDataURL("image/jpeg", .6) };
+}
+
+/* ============ Hoja inferior (diálogos) ============ */
+function abrir(html, alPintar) { $("sheetBody").innerHTML = html; $("sheet").classList.remove("hide"); alPintar && alPintar($("sheetBody")); }
+function cerrar() { $("sheet").classList.add("hide"); $("sheetBody").innerHTML = ""; }
+$("sheet").addEventListener("click", e => { if (e.target.id === "sheet") cerrar(); });
+
+/* Paso de fotos reutilizable: devuelve ids de foto o null si se cancela */
+function pasoFotos({ titulo, momento, min, max, sello, guia, extraHtml = "", validar }) {
+  return new Promise(resolve => {
+    const ids = [];
+    const pintar = () => {
+      const slots = Array.from({ length: max }, (_, i) => { const id = ids[i]; const f = id && memFotos.get(id); return f ? `<div class="slot ok"><img src="${f.thumb}" alt="Foto ${i+1}"><button data-del="${i}" aria-label="Quitar foto ${i+1}">✕</button></div>` : `<div class="slot">${i < min ? "Obligatoria" : "Opcional"}</div>`; }).join("");
+      $("pfSlots").innerHTML = slots;
+      $("pfCam").classList.toggle("hide", ids.length >= max);
+      $("pfOk").disabled = ids.length < min;
+      $("pfCont").textContent = `${ids.length} de ${max} · mínimo ${min}`;
+    };
+    abrir(`<div class="row2"><h2 style="font-size:20px">${esc(titulo)}</h2><span class="meta" id="pfCont"></span></div>
+      ${guia ? `<p class="meta" style="margin:8px 0 0">Guía: toma la foto desde el mismo ángulo que la del antes.</p><div class="grid3">${guia.map(g => `<div class="slot ok"><img src="${g}" alt="Foto del antes"></div>`).join("")}</div>` : ""}
+      <div class="grid3" id="pfSlots"></div>
+      <label class="cam" id="pfCam"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg>Tomar foto<input type="file" accept="image/*" capture="environment" id="pfFile" aria-label="Tomar foto"></label>
+      ${extraHtml}
+      <div style="display:grid;gap:8px;margin-top:16px"><button class="big" id="pfOk">Guardar</button><button class="big warn" id="pfNo">Cancelar</button></div>`, root => {
+      pintar();
+      root.querySelector("#pfFile").addEventListener("change", async e => {
+        const file = e.target.files[0]; e.target.value = ""; if (!file) return;
+        toast("Procesando foto…");
+        const pos = await gps(), ts = isoLocal();
+        const s2 = `${sello}${pos ? " · GPS ✓" : " · sin GPS"}`;
+        try {
+          const f = await procesarFoto(file, [`${new Date().toLocaleDateString("es-MX")} ${hora(ts)}`, s2]);
+          const id = uid("F"); fotoPut(id, f); S.fotosMeta[id] = { momento, ts, lat: pos?.lat ?? null, lng: pos?.lng ?? null }; ids.push(id); guardar(); pintar();
+        } catch (err) { toast("No se pudo leer la foto"); }
+      });
+      root.querySelector("#pfSlots").addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (b) { ids.splice(+b.dataset.del, 1); pintar(); } });
+      root.querySelector("#pfOk").addEventListener("click", () => { if (validar && !validar(root)) return; const datos = validar ? validar(root) : null; cerrar(); resolve({ ids, datos }); });
+      root.querySelector("#pfNo").addEventListener("click", () => { cerrar(); resolve(null); });
+    });
+  });
+}
+function elegir(titulo, opciones, conTexto) {
+  return new Promise(resolve => {
+    let sel = "";
+    abrir(`<h2 style="font-size:20px">${esc(titulo)}</h2><div class="chips" style="margin-top:12px">${opciones.map(o => `<button aria-pressed="false" data-o="${esc(o)}">${esc(o)}</button>`).join("")}</div>
+      ${conTexto ? `<label class="f">Comentario (opcional)<textarea class="t" id="elTxt" rows="2"></textarea></label>` : ""}
+      <div style="display:grid;gap:8px;margin-top:16px"><button class="big" id="elOk" disabled>Aceptar</button><button class="big warn" id="elNo">Cancelar</button></div>`, root => {
+      root.querySelector(".chips").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; sel = b.dataset.o; root.querySelectorAll(".chips button").forEach(x => x.setAttribute("aria-pressed", x === b)); root.querySelector("#elOk").disabled = false; });
+      root.querySelector("#elOk").addEventListener("click", () => { const t = conTexto ? root.querySelector("#elTxt").value.trim() : ""; cerrar(); resolve({ opcion: sel, texto: t }); });
+      root.querySelector("#elNo").addEventListener("click", () => { cerrar(); resolve(null); });
+    });
+  });
+}
+
+/* ============ Acciones sobre una tarjeta ============ */
+let vista = { pantalla: "lista", tab: "hoy", key: null, dia: null };
+function grupoActual() { return tarjetas(hoy()).find(g => g.key === vista.key); }
+async function iniciar(g) {
+  if (!S.asistencia[asisKey(hoy())]?.entrada) { toast("Primero registra tu entrada"); return; }
+  let fotos = [];
+  if (g.antes) {
+    const r = await pasoFotos({ titulo: "Fotos del antes", momento: "antes", min: 1, max: 3, sello: `${g.titulo} · ${g.items[0].actividad_id}` });
+    if (!r) return; fotos = r.ids;
+  }
+  const ts = isoLocal(), pos = await gps();
+  setLocal(g.ids, { estado: "en_proceso", inicio: ts, fin: null, pausas: [], fotos: fotos.map(id => ({ id, m: "antes" })), motivo_rechazo: "" });
+  encolar({ tipo: "inicio", programada_ids: g.ids, ts, lat: pos?.lat ?? null, lng: pos?.lng ?? null, fotos });
+  render();
+}
+async function pausar(g) {
+  const r = await elegir("¿Por qué pausas?", MOTIVOS_PAUSA); if (!r) return;
+  const ts = isoLocal();
+  const pausas = (g.pausas || []).concat([{ ini: ts, motivo: r.opcion }]);
+  setLocal(g.ids, { estado: "en_pausa", pausas });
+  encolar({ tipo: "pausa", programada_ids: g.ids, ts, motivo: r.opcion }); render();
+}
+function reanudar(g) {
+  const ts = isoLocal(); const pausas = g.pausas.map(p => p.fin ? p : Object.assign({}, p, { fin: ts }));
+  setLocal(g.ids, { estado: "en_proceso", pausas });
+  encolar({ tipo: "reanudar", programada_ids: g.ids, ts }); render();
+}
+async function terminar(g) {
+  const guia = g.fotos.filter(f => f.m === "antes").map(f => memFotos.get(f.id)?.thumb).filter(Boolean);
+  const aguaHtml = g.agua ? `<label class="f">Cloro libre (ppm)<input class="t" id="agCl" inputmode="decimal" placeholder="Ej. 1.5"></label><label class="f">pH<input class="t" id="agPh" inputmode="decimal" placeholder="Ej. 7.4"></label><label class="f">Temperatura (°C)<input class="t" id="agTe" inputmode="decimal" placeholder="Ej. 28"></label>` : "";
+  const r = await pasoFotos({
+    titulo: "Fotos del después", momento: "despues", min: 1, max: 3, sello: `${g.titulo} · ${g.items[0].actividad_id}`, guia: guia.length ? guia : null,
+    extraHtml: aguaHtml + `<label class="f">Comentario (opcional)<textarea class="t" id="finTxt" rows="2" placeholder="Ej. coladera tapada frente a la casa 108"></textarea></label>`,
+    validar: root => {
+      const v = id => { const el = root.querySelector(id); return el ? el.value.trim().replace(",", ".") : ""; };
+      if (g.agua && (!v("#agCl") || !v("#agPh") || !v("#agTe") || [v("#agCl"), v("#agPh"), v("#agTe")].some(x => isNaN(+x)))) { toast("Captura cloro, pH y temperatura con números"); return null; }
+      return { comentario: v("#finTxt"), cloro: v("#agCl"), ph: v("#agPh"), temp: v("#agTe") };
+    }
+  });
+  if (!r) return;
+  const ts = isoLocal(), pos = await gps();
+  const pausas = g.pausas.map(p => p.fin ? p : Object.assign({}, p, { fin: ts }));
+  if (g.agua) {
+    const al01 = g.items.find(a => a.actividad_id === "AL-01");
+    encolar({ tipo: "agua", programada_id: al01.id, ts, cloro: +r.datos.cloro, ph: +r.datos.ph, temperatura: +r.datos.temp, fotos: [] });
+  }
+  if (g.agua) setLocal(g.autoIds, { estado: "validada", fin: ts });
+  setLocal(g.ids, { estado: "por_validar", fin: ts, pausas, fotos: g.fotos.concat(r.ids.map(id => ({ id, m: "despues" }))), comentario: r.datos.comentario });
+  encolar({ tipo: "fin", programada_ids: g.ids, ts, lat: pos?.lat ?? null, lng: pos?.lng ?? null, comentario: r.datos.comentario, fotos: r.ids });
+  vista.pantalla = "lista"; render(); toast("Guardado. Se enviará al tener Wi-Fi.");
+}
+async function noRealizada(g) {
+  const r = await elegir("¿Por qué no se pudo realizar?", MOTIVOS_NO, true); if (!r) return;
+  const ts = isoLocal(), motivo = r.opcion + (r.texto ? ": " + r.texto : "");
+  setLocal(g.ids, { estado: "no_realizada", fin: ts, comentario: motivo });
+  encolar({ tipo: "no_realizada", programada_ids: g.ids, ts, motivo });
+  vista.pantalla = "lista"; render();
+}
+
+/* ============ Asistencia ============ */
+async function entrada() {
+  const ts = isoLocal(), pos = await gps();
+  S.asistencia[asisKey(hoy())] = { entrada: ts };
+  encolar({ tipo: "entrada", ts, lat: pos?.lat ?? null, lng: pos?.lng ?? null });
+  render(); toast("Entrada registrada " + hora(ts));
+}
+function salida() {
+  const gs = tarjetas(hoy()), hechas = gs.filter(g => cerrada(g.estado)).length;
+  const a = S.asistencia[asisKey(hoy())];
+  if (!a?.entrada) { toast("No has registrado entrada hoy"); return; }
+  if (a.salida) { toast("La salida ya se registró a las " + hora(a.salida)); return; }
+  const min = Math.round((Date.now() - new Date(a.entrada)) / 60000);
+  abrir(`<h2 style="font-size:20px">Registrar salida</h2>
+    <ul class="items"><li><b>${hechas}</b>actividades terminadas</li><li><b>${gs.length - hechas}</b>sin terminar</li><li><b>${Math.floor(min/60)}:${pad(min%60)}</b>horas desde tu entrada (${hora(a.entrada)})</li><li><b>${S.cola.length + 1}</b>registros por enviar</li></ul>
+    <p class="meta">Registra la salida en el área de alberca para que todo se envíe. Equivale a tu firma de cumplimiento del día.</p>
+    <div style="display:grid;gap:8px;margin-top:12px"><button class="big" id="saOk">Registrar salida</button><button class="big warn" id="saNo">Cancelar</button></div>`, root => {
+    root.querySelector("#saNo").onclick = cerrar;
+    root.querySelector("#saOk").onclick = async () => { cerrar(); const ts = isoLocal(), pos = await gps(); a.salida = ts; encolar({ tipo: "salida", ts, lat: pos?.lat ?? null, lng: pos?.lng ?? null }); render(); toast("Salida registrada " + hora(ts)); };
+  });
+}
+
+/* ============ Incidencia ============ */
+async function incidencia() {
+  let zona = ZONAS[0];
+  const r = await pasoFotos({
+    titulo: "Reportar incidencia", momento: "incidencia", min: 1, max: 3, sello: "Incidencia",
+    extraHtml: `<label class="f">Zona<select class="t" id="inZona">${ZONAS.map(z => `<option>${esc(z)}</option>`).join("")}</select></label>
+      <div class="f" style="margin-top:12px;font-size:14px;font-weight:600">Tipo</div><div class="chips" id="inTipo" style="margin-top:6px">${TIPOS_INC.map(t => `<button aria-pressed="false" data-o="${esc(t)}">${esc(t)}</button>`).join("")}</div>
+      <label class="f">Descripción<textarea class="t" id="inTxt" rows="2" placeholder="Qué viste y dónde"></textarea></label>`,
+    validar: root => {
+      const tipo = root.querySelector("#inTipo [aria-pressed=true]");
+      if (!tipo) { toast("Elige el tipo de incidencia"); return null; }
+      return { zona: root.querySelector("#inZona").value, tipo: tipo.dataset.o, desc: root.querySelector("#inTxt").value.trim() };
+    }
+  });
+  if (!r) return;
+  const ts = isoLocal(), pos = await gps();
+  encolar({ tipo: "incidencia", ts, zona: r.datos.zona, tipo_incidencia: r.datos.tipo, descripcion: r.datos.desc, lat: pos?.lat ?? null, lng: pos?.lng ?? null, fotos: r.ids });
+  toast("Incidencia guardada");
+}
+document.addEventListener("click", e => { const b = e.target.closest("#inTipo button"); if (!b) return; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); });
+
+/* ============ Químicos indicados por el administrador (AL-05) ============ */
+async function aplicarQuimico(q) {
+  const r = await pasoFotos({ titulo: "Aplicación de químicos", momento: "aplicacion", min: 1, max: 2, sello: "AL-05 Químicos",
+    extraHtml: `<p class="meta" style="margin-top:10px">Indicación del administrador: <b>${esc(q.indicacion)}</b></p><label class="f">Producto aplicado<input class="t" id="apPr" value="${esc(q.indicacion)}"></label><label class="f">Cantidad aplicada<input class="t" id="apDo" placeholder="Ej. 200 g"></label>`,
+    validar: root => { const d = root.querySelector("#apDo").value.trim(); if (!d) { toast("Escribe la cantidad aplicada"); return null; } return { producto: root.querySelector("#apPr").value.trim(), dosis: d }; } });
+  if (!r) return;
+  encolar({ tipo: "aplicacion", calidad_id: q.calidad_id, producto: r.datos.producto, dosis_aplicada: r.datos.dosis, fotos: r.ids });
+  S.indic = S.indic.filter(x => x.calidad_id !== q.calidad_id); render(); toast("Aplicación registrada");
+}
+
+/* ============ Pintar pantallas ============ */
+function pintarSync() {
+  const n = S.cola.length, c = enviar.corriendo;
+  $("syncTxt").textContent = c ? "Enviando…" : n ? `${n} registro${n > 1 ? "s" : ""} por enviar` : "Todo enviado";
+  $("btnEnviar").disabled = c || !n;
+}
+function cabecera() {
+  const f = hoy(), gs = tarjetas(f), hechas = gs.filter(g => cerrada(g.estado)).length;
+  $("fechaTxt").textContent = fechaLarga(f);
+  $("hola").textContent = S.cfg.persona?.nombre || "Hola";
+  $("progTxt").textContent = `${hechas} de ${gs.length} actividades`;
+  $("progBar").style.width = gs.length ? (hechas / gs.length * 100) + "%" : "0";
+  const a = S.asistencia[asisKey(f)];
+  $("jornadaTxt").textContent = a?.entrada ? `Entrada ${hora(a.entrada)}${a.salida ? " · Salida " + hora(a.salida) : ""}` : "Sin entrada";
+  $("demo").classList.toggle("hide", !demo());
+  pintarSync();
+}
+function tarjetaHtml(g, f, activa) {
+  const enCurso = g.estado === "en_proceso" || g.estado === "en_pausa";
+  let lado = g.estado === "por_validar" && g.inicio ? `${hora(g.inicio)} – ${hora(g.fin)}` : `Estándar ${g.min} min`;
+  if (enCurso) lado = `<b data-timer="${esc(g.key)}" style="color:var(--blue);font-size:17px">${mmss(efectivoMs(g))}</b>`;
+  return `<button class="card${enCurso ? " on" : ""}${g.tipo === "extra" ? " extra" : ""}" data-k="${esc(g.key)}" ${activa ? "" : "disabled"}>
+    <div class="row2"><span>${g.tipo === "extra" ? `<span class="pill" style="background:var(--amb);color:#fff">Extra</span> ` : ""}<span class="pill st-${g.estado}">${ETQ[g.estado]}</span></span><span class="meta">${lado}</span></div>
+    <h3>${esc(g.titulo)}</h3><div class="meta">${esc(g.sub)}${g.items.length > 1 ? ` · ${g.items.length} actividades` : ""}</div>
+    ${g.motivo && g.estado === "rechazada" ? `<div style="font-size:13px;color:var(--red);margin-top:4px">“${esc(g.motivo)}”</div>` : ""}
+    ${g.extra ? `<div style="font-size:13px;font-weight:600;color:var(--amb);margin-top:4px">Pidió: ${esc(g.extra.solicitada_por)} · Vence ${esc(g.extra.fecha_limite)}</div>` : ""}
+  </button>`;
+}
+/* ============ Validación del administrador ============ */
+const esAdmin = () => ["admin", "supervisor"].includes(S.cfg.persona?.rol);
+const ALERTAS = { sin_gps: "Sin GPS", muy_rapida: "Muy rápida", muy_lenta: "Muy lenta" };
+const NOMBRE_DEMO = { "TRB-01": "Personal de limpieza 1", "ADM-01": "Administrador" };
+/* Grupos por validar: en demostración salen de este teléfono; con servidor, de la última descarga. */
+function porValidar() {
+  if (demo()) {
+    const out = [];
+    Object.keys(S.dias).filter(f => f <= hoy()).sort().reverse().forEach(f => {
+      tarjetas(f).filter(g => g.estado === "por_validar").forEach(g => out.push({
+        key: f + "|" + g.key, fecha: f, titulo: g.titulo, sub: g.sub, items: g.items.map(a => ({ id: a.actividad_id, nombre: a.actividad })),
+        ids: g.ids, persona: NOMBRE_DEMO["TRB-01"], inicio: g.inicio, fin: g.fin, efectivo: Math.round(efectivoMs(g) / 60000), estandar: g.min,
+        alertas: [], comentario: g.items.map(a => a.comentario).filter(Boolean)[0] || "",
+        fotos: g.fotos.map(x => ({ m: x.m, src: memFotos.get(x.id)?.thumb })).filter(x => x.src)
+      }));
+    });
+    return out;
+  }
+  const grupos = {}, out = [];
+  (S.porValidar || []).forEach(a => {
+    const k = a.fecha + "|" + (a.bloque ? "B:" + a.bloque + "|" + (a.inicio || "") : "A:" + a.id);
+    if (!grupos[k]) { grupos[k] = { key: k, fecha: a.fecha, titulo: a.bloque || a.actividad, items: [], ids: [], persona: a.persona, inicio: a.inicio, fin: a.fin, efectivo: 0, estandar: 0, alertas: [], comentario: a.comentario || "", fotos: [], vistas: {} }; out.push(grupos[k]); }
+    const g = grupos[k];
+    g.items.push({ id: a.actividad_id, nombre: a.actividad }); g.ids.push(a.id);
+    g.efectivo += Number(a.min_efectivos) || 0; g.estandar += Number(a.min_estandar) || 0;
+    String(a.alerta || "").split(",").filter(Boolean).forEach(x => { if (!g.alertas.includes(x)) g.alertas.push(x); });
+    (a.fotos || []).forEach(x => { if (!g.vistas[x.archivo_id]) { g.vistas[x.archivo_id] = 1; g.fotos.push({ m: x.momento, src: x.src }); } });
+  });
+  out.forEach(g => { g.sub = g.items.map(x => x.id).join(" · "); });
+  return out;
+}
+async function descargarPorValidar(silencioso) {
+  if (demo() || !esAdmin()) return;
+  try { const d = await api({ accion: "por_validar", token: S.cfg.token, dias: 14 }); S.porValidar = d.actividades || []; guardar(); }
+  catch (e) { if (!silencioso) toast("No se pudo actualizar la bandeja: " + e.message); }
+}
+async function decidir(g, decision) {
+  let motivo = "";
+  if (decision === "rechazada") {
+    motivo = await new Promise(resolve => {
+      abrir(`<h2 style="font-size:20px">Rechazar actividad</h2><p class="meta" style="margin:6px 0 0">${esc(g.titulo)} · ${esc(fechaLarga(g.fecha))}</p>
+        <label class="f">Motivo (lo verá la persona al rehacerla)<textarea class="t" id="reTxt" rows="3" placeholder="Ej. Faltó limpiar el espejo del baño de hombres"></textarea></label>
+        <div style="display:grid;gap:8px;margin-top:16px"><button class="big" id="reOk" style="background:var(--red);color:#fff">Rechazar</button><button class="big warn" id="reNo" style="color:var(--mut)">Cancelar</button></div>`, root => {
+        root.querySelector("#reOk").onclick = () => { const t = root.querySelector("#reTxt").value.trim(); if (!t) { toast("Escribe el motivo"); return; } cerrar(); resolve(t); };
+        root.querySelector("#reNo").onclick = () => { cerrar(); resolve(null); };
+      });
+    });
+    if (!motivo) return;
+  }
+  if (demo()) {
+    setLocal(g.ids, decision === "validada" ? { estado: "validada", validado_por: S.cfg.persona.id } : { estado: "rechazada", motivo_rechazo: motivo });
+    guardar();
+  } else {
+    try { await api({ accion: "validar", token: S.cfg.token, programada_ids: g.ids, decision, motivo }); S.porValidar = S.porValidar.filter(a => !g.ids.includes(a.id)); guardar(); }
+    catch (e) { toast("No se pudo guardar: " + e.message); return; }
+  }
+  vista.pantalla = "lista"; vista.vkey = null; render();
+  toast(decision === "validada" ? "Validada: cuenta como cumplida" : "Rechazada: regresa a la persona con el motivo");
+}
+function pantallaValidar(tabs) {
+  const lista = porValidar();
+  $("app").innerHTML = tabs + (demo() ? `<p class="meta" style="margin:0 2px 10px">Aquí aparecen las actividades que el personal terminó en este teléfono.</p>` : `<button class="big sec2" id="btnRecargarVal" style="margin-bottom:12px">Actualizar bandeja</button>`) +
+    (lista.length ? lista.map(g => `<button class="card" data-v="${esc(g.key)}">
+      <div class="row2"><span class="pill st-por_validar">Por validar</span><span class="meta">${esc(fechaLarga(g.fecha))}</span></div>
+      <h3>${esc(g.titulo)}</h3><div class="meta">${esc(g.sub)} · ${esc(g.persona || "")}</div>
+      <div class="meta" style="margin-top:4px">${g.inicio ? hora(g.inicio) + " – " + hora(g.fin) + " · " : ""}${g.efectivo} de ${g.estandar} min${g.fotos.length ? " · " + g.fotos.length + " fotos" : ""}</div>
+      ${g.alertas.length ? `<div style="margin-top:6px">${g.alertas.map(x => `<span class="pill st-rechazada">${esc(ALERTAS[x] || x)}</span>`).join(" ")}</div>` : ""}
+    </button>`).join("") : `<div class="empty">No hay actividades por validar.${demo() ? "<br><br>Para probar: entra como Personal de limpieza 1, termina una actividad, cierra sesión en Ajustes y vuelve a entrar como Administrador." : ""}</div>`);
+}
+function pantallaValidarDetalle(g) {
+  const ratio = g.estandar ? Math.round(g.efectivo / g.estandar * 100) : null;
+  const galeria = m => { const fs = g.fotos.filter(x => x.m === m); return fs.length ? `<div class="grid3">${fs.map(x => `<div class="slot ok"><img src="${x.src}" alt="Foto ${m}"></div>`).join("")}</div>` : `<p class="meta">Sin fotos</p>`; };
+  $("app").innerHTML = `<button class="big sec2" data-a="volverVal" style="margin-bottom:12px">‹ Por validar</button>
+    <div class="row2"><span class="pill st-por_validar">Por validar</span><span class="meta">${esc(fechaLarga(g.fecha))}</span></div>
+    <h2 style="font-size:24px;margin-top:8px">${esc(g.titulo)}</h2><div class="meta">${esc(g.persona || "")}</div>
+    <div class="grid3" style="margin-top:12px">
+      <div class="card" style="margin:0;padding:10px"><div class="meta">Tiempo efectivo</div><b style="font-size:20px">${g.efectivo} min</b></div>
+      <div class="card" style="margin:0;padding:10px"><div class="meta">Estándar</div><b style="font-size:20px">${g.estandar} min</b></div>
+      <div class="card" style="margin:0;padding:10px"><div class="meta">Real / est.</div><b style="font-size:20px;color:${ratio !== null && (ratio > 130 || ratio < 30) ? "var(--red)" : "var(--grn)"}">${ratio === null ? "—" : ratio + "%"}</b></div>
+    </div>
+    ${g.inicio ? `<p class="meta" style="margin:8px 0 0">Inicio ${hora(g.inicio)} · Término ${hora(g.fin)}</p>` : ""}
+    ${g.alertas.length ? `<div style="margin-top:8px">${g.alertas.map(x => `<span class="pill st-rechazada">${esc(ALERTAS[x] || x)}</span>`).join(" ")}</div>` : ""}
+    <div class="sec">Antes</div>${galeria("antes")}
+    <div class="sec">Después</div>${galeria("despues")}
+    ${g.comentario ? `<div class="sec">Comentario</div><p style="margin:0;font-size:15px">${esc(g.comentario)}</p>` : ""}
+    <ul class="items">${g.items.map(a => `<li><b>${esc(a.id)}</b><span>${esc(a.nombre)}</span></li>`).join("")}</ul>
+    <div style="display:flex;gap:10px;margin-top:18px"><button class="big sec2" style="flex:1;color:var(--red);border-color:var(--red)" data-a="rechazar">Rechazar</button><button class="big" style="flex:2" data-a="validar">Validar</button></div>`;
+}
+
+function render() {
+  if (!S.cfg.token && !S.cfg.persona) return pantallaLogin();
+  $("top").classList.remove("hide"); $("bottom").classList.remove("hide");
+  cabecera();
+  if (vista.pantalla === "detalle" && grupoActual()) return pantallaDetalle(grupoActual());
+  if (vista.pantalla === "validar" && esAdmin()) { const g = porValidar().find(x => x.key === vista.vkey); if (g) return pantallaValidarDetalle(g); }
+  vista.pantalla = "lista";
+  if (vista.tab === "validar" && !esAdmin()) vista.tab = "hoy";
+  const f = hoy(), app = $("app");
+  const nVal = esAdmin() ? porValidar().length : 0;
+  const tabs = `<div class="tabs">${esAdmin() ? `<button data-tab="validar" aria-pressed="${vista.tab === "validar"}">Validar${nVal ? " (" + nVal + ")" : ""}</button>` : ""}<button data-tab="hoy" aria-pressed="${vista.tab === "hoy"}">Hoy</button><button data-tab="semana" aria-pressed="${vista.tab === "semana"}">Semana</button></div>`;
+  if (vista.tab === "validar") return pantallaValidar(tabs);
+  if (vista.tab === "semana") {
+    if (vista.dia) {
+      const gs = tarjetas(vista.dia);
+      app.innerHTML = tabs + `<button class="big sec2" id="volverSem" style="margin-bottom:12px">‹ Volver a la semana</button><div class="sec">${fechaLarga(vista.dia)} · solo lectura</div>` + (gs.length ? gs.map(g => tarjetaHtml(g, vista.dia, false)).join("") : `<div class="empty">Sin actividades</div>`);
+    } else {
+      app.innerHTML = tabs + Array.from({ length: 7 }, (_, i) => { const d = sumar(f, i), gs = tarjetas(d); const dom = deStr(d).getDay() === 0; return `<button class="card weekday" data-dia="${d}"><span><b>${fechaLarga(d)}</b>${i === 0 ? ' <span class="pill st-en_proceso">Hoy</span>' : ""}<br><span class="meta">${dom && !gs.length ? "Descanso del personal" : gs.length + " actividades · " + gs.reduce((s, g) => s + g.min, 0) + " min estimados"}</span></span><span class="meta">›</span></button>`; }).join("");
+    }
+    return;
+  }
+  const gs = tarjetas(f), a = S.asistencia[asisKey(f)];
+  let html = tabs;
+  if (!a?.entrada) html += `<button class="big" id="btnEntrada" style="margin-bottom:12px">Registrar entrada</button>`;
+  if (S.indic.length) html += `<div class="sec">Indicaciones del administrador</div>` + S.indic.map((q, i) => `<button class="card extra" data-q="${i}"><span class="pill" style="background:var(--amb);color:#fff">AL-05</span><h3>Aplicar químicos</h3><div class="meta">${esc(q.indicacion)}</div></button>`).join("");
+  const abiertas = gs.filter(g => !cerrada(g.estado)), hechas = gs.filter(g => cerrada(g.estado));
+  html += abiertas.length ? abiertas.map(g => tarjetaHtml(g, f, true)).join("") : `<div class="empty">${gs.length ? "Terminaste todas las actividades de hoy." : "Hoy no tienes actividades."}</div>`;
+  if (hechas.length) html += `<div class="sec">Terminadas (${hechas.length})</div>` + hechas.map(g => tarjetaHtml(g, f, true)).join("");
+  app.innerHTML = html;
+}
+function pantallaDetalle(g) {
+  const enCurso = g.estado === "en_proceso" || g.estado === "en_pausa", pausa = g.estado === "en_pausa";
+  const fotos = g.fotos.map(f => ({ m: f.m, t: memFotos.get(f.id)?.thumb })).filter(f => f.t);
+  let acciones = "";
+  if (g.estado === "pendiente" || g.estado === "rechazada") acciones = `<button class="big" data-a="iniciar">${g.antes ? "Iniciar con fotos del antes" : "Iniciar"}</button><button class="big warn" data-a="no">No se pudo realizar</button>`;
+  else if (enCurso) acciones = `<div style="display:flex;gap:10px"><button class="big sec2" style="flex:1" data-a="${pausa ? "reanudar" : "pausar"}">${pausa ? "Reanudar" : "Pausar"}</button><button class="big" style="flex:2" data-a="terminar" ${pausa ? "disabled" : ""}>Terminar</button></div><button class="big warn" data-a="no">No se pudo realizar</button>`;
+  $("app").innerHTML = `<button class="big sec2" data-a="volver" style="margin-bottom:12px">‹ Mi día</button>
+    <div class="row2"><span class="pill st-${g.estado}">${ETQ[g.estado]}</span><span class="meta">Estándar ${g.min} min</span></div>
+    <h2 style="font-size:24px;margin-top:8px">${esc(g.titulo)}</h2>
+    <div class="meta">Evidencia: ${g.agua ? "registro de agua y fotos" : g.antes ? "fotos antes y después" : "1 foto al terminar"}</div>
+    ${g.motivo && g.estado === "rechazada" ? `<div class="card" style="border-color:var(--red);margin-top:12px"><b style="color:var(--red)">Rechazada:</b> ${esc(g.motivo)}</div>` : ""}
+    ${enCurso || cerrada(g.estado) && g.inicio ? `<div class="timer" style="background:${pausa ? "#8A5300" : enCurso ? "#1D4ED8" : "#1F7A5C"}"><small>${pausa ? "EN PAUSA" : enCurso ? "TIEMPO EFECTIVO" : "TIEMPO EFECTIVO REGISTRADO"}</small><b data-timer="${esc(g.key)}">${mmss(efectivoMs(g))}</b><small>Inicio ${hora(g.inicio)}${g.fin ? " · Término " + hora(g.fin) : ""}${g.pausas.length ? " · " + g.pausas.length + " pausa(s)" : ""}</small></div>` : ""}
+    <ul class="items">${g.items.map(a => `<li><b>${esc(a.actividad_id)}</b><span>${esc(a.actividad)}${a.evidencia === EV.U ? " (automática)" : ""}</span></li>`).join("")}</ul>
+    ${g.instr ? `<p style="font-size:14px;margin:12px 0 0">${esc(g.instr)}</p>` : ""}
+    ${fotos.length ? `<div class="sec">Fotos</div><div class="grid3">${fotos.map(f => `<div class="slot ok"><img src="${f.t}" alt="Foto ${f.m}"></div>`).join("")}</div>` : ""}
+    <div style="display:grid;gap:8px;margin-top:18px">${acciones}</div>`;
+}
+function pantallaLogin() {
+  $("top").classList.add("hide"); $("bottom").classList.add("hide"); $("demo").classList.add("hide");
+  const personas = pantallaLogin.personas || [{ id: "TRB-01", nombre: "Personal de limpieza 1", rol: "trabajador" }, { id: "ADM-01", nombre: "Administrador", rol: "admin" }];
+  $("app").innerHTML = `<div style="padding-top:calc(env(safe-area-inset-top) + 30px)">
+    <div style="width:64px;height:64px;border-radius:18px;background:var(--jade);display:grid;place-items:center;margin-bottom:16px"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" aria-hidden="true"><path d="M4 21h16M7 21V10l5-6 5 6v11M10 21v-5h4v5"/></svg></div>
+    <h1 style="font-size:30px">Limpieza Basalto</h1><p class="meta" style="margin:6px 0 20px">Entra con tu nombre y tu PIN.</p>
+    <form id="fLogin"><label class="f">Nombre<select class="t" id="lgPersona">${personas.map(p => `<option value="${esc(p.id)}">${esc(p.nombre)}</option>`).join("")}</select></label>
+    <label class="f">PIN<input class="t" id="lgPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off"></label>
+    <button class="big" style="margin-top:18px">Entrar</button></form>
+    <p class="meta" style="margin-top:14px">${demo() ? "Demostración: PIN 1234 para los dos usuarios. Para probar la validación, termina actividades como Personal de limpieza 1, cierra sesión en Ajustes y entra como Administrador." : "Conectado a " + esc(S.cfg.url.slice(0, 40)) + "…"}</p>
+    <button class="big warn" id="lgCfg" style="margin-top:6px;color:var(--mut)">Configurar servidor</button></div>`;
+}
+async function login(personaId, pin) {
+  if (demo()) {
+    if (pin !== "1234") { toast("PIN incorrecto"); return; }
+    const p = (pantallaLogin.personas || [{ id: "TRB-01", nombre: "Personal de limpieza 1", rol: "trabajador" }, { id: "ADM-01", nombre: "Administrador", rol: "admin" }]).find(x => x.id === personaId);
+    S.cfg.persona = p; S.cfg.token = "demo"; S.dias = {}; generarDemo(hoy()); vista.tab = esAdmin() ? "validar" : "hoy";
+  } else {
+    try { const d = await api({ accion: "login", persona_id: personaId, pin }); S.cfg.persona = d.persona; S.cfg.token = d.token; await descargarSemana(); await descargarPorValidar(true); vista.tab = esAdmin() ? "validar" : "hoy"; }
+    catch (e) { toast(e.message.includes("fetch") ? "Sin conexión: conéctate al Wi-Fi para entrar la primera vez" : e.message); return; }
+  }
+  guardar(); render();
+}
+function ajustes() {
+  abrir(`<h2 style="font-size:20px">Ajustes</h2>
+    <label class="f">URL del servidor (Apps Script)<input class="t" id="ajUrl" value="${esc(S.cfg.url)}" placeholder="Vacío = modo demostración" autocomplete="off"></label>
+    <p class="meta">Versión ${VERSION} · ${demo() ? "modo demostración" : "conectado al servidor"} · ${S.cola.length} por enviar</p>
+    <div style="display:grid;gap:8px;margin-top:12px"><button class="big" id="ajOk">Guardar</button>
+    ${S.cfg.persona ? `<button class="big sec2" id="ajSalir">Cerrar sesión</button>` : ""}
+    ${demo() ? `<button class="big warn" id="ajReset">Reiniciar demostración</button>` : ""}
+    <button class="big warn" id="ajNo">Cerrar</button></div>`, root => {
+    root.querySelector("#ajNo").onclick = cerrar;
+    root.querySelector("#ajOk").onclick = async () => {
+      const url = root.querySelector("#ajUrl").value.trim();
+      if (url && !/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(url)) { toast("La URL debe terminar en /exec"); return; }
+      if (url !== S.cfg.url) { if (S.cola.length) { toast("Envía los pendientes antes de cambiar de servidor"); return; } S.cfg = { url, persona: null, token: "" }; S.dias = {}; S.local = {}; S.asistencia = {}; S.indic = []; }
+      guardar(); cerrar(); await cargarPersonal(); render();
+    };
+    const salir = root.querySelector("#ajSalir"); if (salir) salir.onclick = () => { if (S.cola.length && !demo()) { toast("Envía los pendientes antes de cerrar sesión"); return; } S.cfg.persona = null; S.cfg.token = ""; vista = { pantalla: "lista", tab: "hoy", key: null, dia: null }; guardar(); cerrar(); render(); };
+    const reset = root.querySelector("#ajReset"); if (reset) reset.onclick = () => { S = nuevoEstado(); memFotos.clear(); try { idb && idb.transaction("f", "readwrite").objectStore("f").clear(); } catch (e) {} guardar(); cerrar(); render(); toast("Demostración reiniciada"); };
+  });
+}
+async function cargarPersonal() { if (demo()) { pantallaLogin.personas = null; return; } try { pantallaLogin.personas = await api({ accion: "personal" }); } catch (e) {} }
+
+/* ============ Eventos ============ */
+$("app").addEventListener("click", e => {
+  const t = e.target.closest("button"); if (!t) return;
+  if (t.dataset.tab) { vista.tab = t.dataset.tab; vista.dia = null; if (t.dataset.tab === "validar") descargarPorValidar(true).then(render); return render(); }
+  if (t.dataset.v) { vista.pantalla = "validar"; vista.vkey = t.dataset.v; window.scrollTo(0, 0); return render(); }
+  if (t.id === "btnRecargarVal") { toast("Actualizando…"); return descargarPorValidar(false).then(render); }
+  if (t.dataset.a === "volverVal") { vista.pantalla = "lista"; vista.vkey = null; return render(); }
+  if (t.dataset.a === "validar" || t.dataset.a === "rechazar") { const gv = porValidar().find(x => x.key === vista.vkey); if (gv) decidir(gv, t.dataset.a === "validar" ? "validada" : "rechazada"); return; }
+  if (t.dataset.dia) { vista.dia = t.dataset.dia; return render(); }
+  if (t.id === "volverSem") { vista.dia = null; return render(); }
+  if (t.id === "btnEntrada") return entrada();
+  if (t.id === "lgCfg") return ajustes();
+  if (t.dataset.q !== undefined) return aplicarQuimico(S.indic[+t.dataset.q]);
+  if (t.dataset.k) { vista.pantalla = "detalle"; vista.key = t.dataset.k; window.scrollTo(0, 0); return render(); }
+  const g = grupoActual(), a = t.dataset.a; if (!a) return;
+  if (a === "volver") { vista.pantalla = "lista"; return render(); }
+  if (!g) return;
+  ({ iniciar, pausar, reanudar, terminar, no: noRealizada })[a]?.(g);
+});
+$("app").addEventListener("submit", e => { if (e.target.id !== "fLogin") return; e.preventDefault(); login($("lgPersona").value, $("lgPin").value.trim()); });
+$("btnEnviar").onclick = () => enviar(false);
+$("btnAjustes").onclick = ajustes;
+$("btnInc").onclick = incidencia;
+$("btnSalida").onclick = salida;
+addEventListener("online", () => !demo() && enviar(true));
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { if (S.cfg.token && !demo() && navigator.onLine) enviar(true).then(() => descargarSemana(true)); render(); } });
+setInterval(() => { document.querySelectorAll("[data-timer]").forEach(el => { const g = tarjetas(hoy()).find(x => x.key === el.dataset.timer); if (g && (g.estado === "en_proceso")) el.textContent = mmss(efectivoMs(g)); }); }, 1000);
+
+/* ============ Inicio ============ */
+async function start(hot) {
+  S = cargar() || nuevoEstado();
+  S.porValidar = S.porValidar || [];
+  if (hot && hot.vista) vista = hot.vista;
+  await abrirIdb(); await cargarFotos();
+  if (S.cfg.token && demo()) generarDemo(hoy());
+  await cargarPersonal();
+  render();
+  if (S.cfg.token && !demo() && navigator.onLine) { enviar(true); descargarSemana(true).then(render); }
+  try { if ("serviceWorker" in navigator && location.protocol === "https:" && !location.hostname.endsWith("claude.ai") && !location.hostname.includes("claudeusercontent")) navigator.serviceWorker.register("sw.js").catch(() => {}); } catch (e) {}
+  if (window.navigator.standalone === false && /iPhone|iPad/.test(navigator.userAgent) && !demo()) toast("Instálala: Compartir › Agregar a pantalla de inicio");
+}
+window.claude?.hot?.snapshot?.(() => ({ vista }));
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
