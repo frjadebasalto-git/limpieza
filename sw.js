@@ -1,8 +1,8 @@
-/* Limpieza Basalto — service worker v0.3.2
+/* Limpieza Basalto — service worker v0.3.3
  * Guarda la app en el celular para que abra sin internet.
  * Las llamadas al servidor (script.google.com) nunca se guardan: siempre van a la red.
  */
-const CACHE = "limpieza-basalto-v0.3.2";
+const CACHE = "limpieza-basalto-v0.3.3";
 const ARCHIVOS = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", e => {

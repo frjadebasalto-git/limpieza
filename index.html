@@ -165,7 +165,7 @@ const MOTIVOS_PAUSA = ["Comida","Lluvia","Interrupción","Otra tarea"];
 const MOTIVOS_NO = ["Falta de material","Clima","Área ocupada","Sin acceso","Otro"];
 const TIPOS_INC = ["Fuga de agua","Luminaria","Basura acumulada","Daño en área común","Otro"];
 const ZONAS = ["Alberca","Sanitarios","Asadores","Circuito 100","Circuito 200","Circuito 300","Perímetro frontal","Casa Club","Cuarto de basura","Áreas verdes"];
-const VERSION = "0.3.2";
+const VERSION = "0.3.3";
 // Servidor de producción (Apps Script de frjadebasalto). Vacío = modo demostración.
 const SERVIDOR = "https://script.google.com/macros/s/AKfycbyCgLHQMhj_Xn-0e_huWs5NHqzWQkraOCjFkz9F_Wz4j0T3PbaU6207uXTvkRgO4QfB/exec";
 
@@ -272,6 +272,7 @@ async function enviar(silencioso) {
   if (enviar.corriendo) return;
   if (!S.cola.length) { if (!silencioso) toast("No hay nada pendiente"); return; }
   enviar.corriendo = true; pintarSync();
+  let limpio = false;
   try {
     if (demo()) {
       await new Promise(r => setTimeout(r, 900));
@@ -281,20 +282,24 @@ async function enviar(silencioso) {
     } else {
       while (S.cola.length) {
         const lote = S.cola.slice(0, 4);
-        const eventos = lote.map(ev => Object.assign({}, ev, { fotos: (ev.fotos || []).map(fid => { const f = memFotos.get(fid) || {}; const m = S.fotosMeta[fid] || {}; return { momento: m.momento, ts: m.ts, lat: m.lat, lng: m.lng, base64: (f.full || "").split(",")[1] || "" }; }) }));
+        const eventos = lote.map(ev => Object.assign({}, ev, { fotos: (ev.fotos || []).map(fid => { const f = memFotos.get(fid) || {}; const m = S.fotosMeta[fid] || {}; return { momento: m.momento, ts: m.ts, lat: m.lat, lng: m.lng, base64: (f.full || "").split(",")[1] || "", mini: f.thumb || "" }; }) }));
         const r = await api({ accion: "sync", token: S.cfg.token, eventos });
         const okIds = new Set(r.resultados.filter(x => x.ok).map(x => x.evento_id));
         const malos = r.resultados.filter(x => !x.ok);
         lote.forEach(ev => { if (okIds.has(ev.evento_id)) (ev.fotos || []).forEach(fid => fotoDel(fid)); });
         S.cola = S.cola.filter(ev => !okIds.has(ev.evento_id));
         guardar();
+        enviar.rechazo = malos.length > 0;
         if (malos.length) { toast("No se aceptó un registro: " + malos[0].error); break; }
       }
       await descargarSemana(true);
       if (!S.cola.length) toast("Todo enviado");
+      limpio = !S.cola.length || !enviar.rechazo;
     }
   } catch (e) { if (!silencioso) toast("Sin conexión. Se enviará al tener Wi-Fi."); }
   enviar.corriendo = false; guardar(); pintarSync(); render();
+  // Lo que se registró mientras se enviaba o se descargaba la semana sale en seguida, sin esperar otro envío.
+  if (limpio && S.cola.length && !demo() && navigator.onLine) setTimeout(() => enviar(true), 300);
 }
 async function api(body) {
   const r = await fetch(S.cfg.url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) });
@@ -556,7 +561,7 @@ function porValidar() {
     g.items.push({ id: a.actividad_id, nombre: a.actividad }); g.ids.push(a.id);
     g.efectivo += Number(a.min_efectivos) || 0; g.estandar += Number(a.min_estandar) || 0;
     String(a.alerta || "").split(",").filter(Boolean).forEach(x => { if (!g.alertas.includes(x)) g.alertas.push(x); });
-    (a.fotos || []).forEach(x => { if (!g.vistas[x.archivo_id]) { g.vistas[x.archivo_id] = 1; g.fotos.push({ m: x.momento, src: x.src }); } });
+    (a.fotos || []).forEach(x => { if (!g.vistas[x.archivo_id]) { g.vistas[x.archivo_id] = 1; g.fotos.push({ m: x.momento, src: x.src, url: x.url }); } });
   });
   out.forEach(g => { g.sub = g.items.map(x => x.id).join(" · "); });
   return out;
@@ -601,7 +606,7 @@ function pantallaValidar(tabs) {
 }
 function pantallaValidarDetalle(g) {
   const ratio = g.estandar ? Math.round(g.efectivo / g.estandar * 100) : null;
-  const galeria = m => { const fs = g.fotos.filter(x => x.m === m); return fs.length ? `<div class="grid3">${fs.map(x => `<div class="slot ok"><img src="${x.src}" alt="Foto ${m}"></div>`).join("")}</div>` : `<p class="meta">Sin fotos</p>`; };
+  const galeria = m => { const fs = g.fotos.filter(x => x.m === m); return fs.length ? `<div class="grid3">${fs.map(x => x.src ? `<div class="slot ok"><img src="${x.src}" alt="Foto ${m}" loading="lazy" decoding="async"></div>` : `<a class="slot" href="${esc(x.url || "#")}" target="_blank" rel="noopener" style="display:grid;place-items:center;font-size:13px;color:var(--blue);text-decoration:none">Ver foto</a>`).join("")}</div>` : `<p class="meta">Sin fotos</p>`; };
   $("app").innerHTML = `<button class="big sec2" data-a="volverVal" style="margin-bottom:12px">‹ Por validar</button>
     <div class="row2"><span class="pill st-por_validar">Por validar</span><span class="meta">${esc(fechaLarga(g.fecha))}</span></div>
     <h2 style="font-size:24px;margin-top:8px">${esc(g.titulo)}</h2><div class="meta">${esc(g.persona || "")}</div>
