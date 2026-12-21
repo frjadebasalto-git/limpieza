@@ -165,7 +165,7 @@ const MOTIVOS_PAUSA = ["Comida","Lluvia","Interrupción","Otra tarea"];
 const MOTIVOS_NO = ["Falta de material","Clima","Área ocupada","Sin acceso","Otro"];
 const TIPOS_INC = ["Fuga de agua","Luminaria","Basura acumulada","Daño en área común","Otro"];
 const ZONAS = ["Alberca","Sanitarios","Asadores","Circuito 100","Circuito 200","Circuito 300","Perímetro frontal","Casa Club","Cuarto de basura","Áreas verdes"];
-const VERSION = "0.3.1";
+const VERSION = "0.3.2";
 // Servidor de producción (Apps Script de frjadebasalto). Vacío = modo demostración.
 const SERVIDOR = "https://script.google.com/macros/s/AKfycbyCgLHQMhj_Xn-0e_huWs5NHqzWQkraOCjFkz9F_Wz4j0T3PbaU6207uXTvkRgO4QfB/exec";
 
@@ -190,7 +190,14 @@ function toast(t) { const el = $("toast"); el.textContent = t; el.classList.remo
 const LS = "limpieza_basalto_v1";
 let S = null;
 function nuevoEstado() { return { cfg: { url: SERVIDOR, persona: null, token: "" }, dias: {}, local: {}, cola: [], asistencia: {}, indic: [], fotosMeta: {}, porValidar: [] }; }
-function guardar() { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {} }
+/* Guardado ligero: la bandeja de validación (con fotos) vive solo en memoria y los días viejos se descartan. */
+function guardar() {
+  try {
+    const corte = sumar(hoy(), -7);
+    Object.keys(S.dias).forEach(f => { if (f < corte) delete S.dias[f]; });
+    localStorage.setItem(LS, JSON.stringify(Object.assign({}, S, { porValidar: [] })));
+  } catch (e) {}
+}
 function cargar() { try { const t = localStorage.getItem(LS); if (t) return JSON.parse(t); } catch (e) {} return null; }
 const memFotos = new Map();
 let idb = null;
@@ -494,9 +501,11 @@ async function aplicarQuimico(q) {
 }
 
 /* ============ Pintar pantallas ============ */
+let descargando = 0;
+async function enSegundoPlano(promesa) { descargando++; pintarSync(); try { return await promesa; } finally { descargando--; pintarSync(); } }
 function pintarSync() {
   const n = S.cola.length, c = enviar.corriendo;
-  $("syncTxt").textContent = c ? "Enviando…" : n ? `${n} registro${n > 1 ? "s" : ""} por enviar` : "Todo enviado";
+  $("syncTxt").textContent = c ? "Enviando…" : n ? `${n} registro${n > 1 ? "s" : ""} por enviar` : descargando ? "Actualizando…" : "Todo enviado";
   $("btnEnviar").disabled = c || !n;
 }
 function cabecera() {
@@ -636,7 +645,7 @@ function render() {
   if (!a?.entrada) html += `<button class="big" id="btnEntrada" style="margin-bottom:12px">Registrar entrada</button>`;
   if (S.indic.length) html += `<div class="sec">Indicaciones del administrador</div>` + S.indic.map((q, i) => `<button class="card extra" data-q="${i}"><span class="pill" style="background:var(--amb);color:#fff">AL-05</span><h3>Aplicar químicos</h3><div class="meta">${esc(q.indicacion)}</div></button>`).join("");
   const abiertas = gs.filter(g => !cerrada(g.estado)), hechas = gs.filter(g => cerrada(g.estado));
-  html += abiertas.length ? abiertas.map(g => tarjetaHtml(g, f, true)).join("") : `<div class="empty">${gs.length ? "Terminaste todas las actividades de hoy." : "Hoy no tienes actividades."}</div>`;
+  html += abiertas.length ? abiertas.map(g => tarjetaHtml(g, f, true)).join("") : `<div class="empty">${gs.length ? "Terminaste todas las actividades de hoy." : !S.dias[f] && descargando ? "Descargando tus actividades…" : "Hoy no tienes actividades."}</div>`;
   if (hechas.length) html += `<div class="sec">Terminadas (${hechas.length})</div>` + hechas.map(g => tarjetaHtml(g, f, true)).join("");
   app.innerHTML = html;
 }
@@ -659,13 +668,14 @@ function pantallaDetalle(g) {
 }
 function pantallaLogin() {
   $("top").classList.add("hide"); $("bottom").classList.add("hide"); $("demo").classList.add("hide");
-  const personas = pantallaLogin.personas || [{ id: "TRB-01", nombre: "Personal de limpieza 1", rol: "trabajador" }, { id: "ADM-01", nombre: "Administrador", rol: "admin" }];
+  const personas = demo() ? (pantallaLogin.personas || [{ id: "TRB-01", nombre: "Personal de limpieza 1", rol: "trabajador" }, { id: "ADM-01", nombre: "Administrador", rol: "admin" }]) : (S.personas || []);
+  const aviso = demo() || personas.length ? "" : `<p class="meta" style="margin:-4px 0 12px">${cargarPersonal.corriendo ? "Cargando nombres…" : "Todavía no hay personal con PIN. Pide al administrador que lo asigne y vuelve a abrir la app con Wi-Fi."}</p>`;
   $("app").innerHTML = `<div style="padding-top:calc(env(safe-area-inset-top) + 30px)">
     <div style="width:64px;height:64px;border-radius:18px;background:var(--jade);display:grid;place-items:center;margin-bottom:16px"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" aria-hidden="true"><path d="M4 21h16M7 21V10l5-6 5 6v11M10 21v-5h4v5"/></svg></div>
     <h1 style="font-size:30px">Limpieza Basalto</h1><p class="meta" style="margin:6px 0 20px">Entra con tu nombre y tu PIN.</p>
-    <form id="fLogin"><label class="f">Nombre<select class="t" id="lgPersona">${personas.map(p => `<option value="${esc(p.id)}">${esc(p.nombre)}</option>`).join("")}</select></label>
+    <form id="fLogin"><label class="f">Nombre<select class="t" id="lgPersona">${personas.map(p => `<option value="${esc(p.id)}">${esc(p.nombre)}</option>`).join("")}</select></label>${aviso}
     <label class="f">PIN<input class="t" id="lgPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off"></label>
-    <button class="big" style="margin-top:18px">Entrar</button></form>
+    <button class="big" id="lgBtn" style="margin-top:18px">Entrar</button></form>
     <p class="meta" style="margin-top:14px">${demo() ? "Demostración: PIN 1234 para los dos usuarios. Para probar la validación, termina actividades como Personal de limpieza 1, cierra sesión en Ajustes y entra como Administrador." : "Conectado a " + esc(S.cfg.url.slice(0, 40)) + "…"}</p>
     <button class="big warn" id="lgCfg" style="margin-top:6px;color:var(--mut)">Configurar servidor</button></div>`;
 }
@@ -675,10 +685,27 @@ async function login(personaId, pin) {
     const p = (pantallaLogin.personas || [{ id: "TRB-01", nombre: "Personal de limpieza 1", rol: "trabajador" }, { id: "ADM-01", nombre: "Administrador", rol: "admin" }]).find(x => x.id === personaId);
     S.cfg.persona = p; S.cfg.token = "demo"; S.dias = {}; generarDemo(hoy()); vista.tab = esAdmin() ? "validar" : "hoy";
   } else {
-    try { const d = await api({ accion: "login", persona_id: personaId, pin }); S.cfg.persona = d.persona; S.cfg.token = d.token; await descargarSemana(); await descargarPorValidar(true); vista.tab = esAdmin() ? "validar" : "hoy"; }
-    catch (e) { toast(e.message.includes("fetch") ? "Sin conexión: conéctate al Wi-Fi para entrar la primera vez" : e.message); return; }
+    const btn = $("lgBtn"); if (btn) { btn.disabled = true; btn.textContent = "Entrando…"; }
+    try { const d = await api({ accion: "login", persona_id: personaId, pin }); S.cfg.persona = d.persona; S.cfg.token = d.token; vista.tab = esAdmin() ? "validar" : "hoy"; }
+    catch (e) { if (btn) { btn.disabled = false; btn.textContent = "Entrar"; } toast(e.message.includes("fetch") ? "Sin conexión: conéctate al Wi-Fi para entrar la primera vez" : e.message); return; }
+    guardar(); render();
+    actualizarTodo();
+    return;
   }
   guardar(); render();
+}
+/* Vuelve a pintar el inicio de sesión con la lista nueva sin perder el nombre elegido ni el PIN escrito. */
+function refrescarLogin() {
+  if (S.cfg.token) return;
+  const sel = $("lgPersona")?.value, pin = $("lgPin")?.value || "", foco = document.activeElement?.id;
+  render();
+  if (sel && [...$("lgPersona").options].some(o => o.value === sel)) $("lgPersona").value = sel;
+  $("lgPin").value = pin; if (foco === "lgPin") $("lgPin").focus();
+}
+/* Semana y bandeja a la vez, sin bloquear la pantalla. */
+function actualizarTodo() {
+  if (demo() || !S.cfg.token) return Promise.resolve();
+  return enSegundoPlano(Promise.all([descargarSemana(true), descargarPorValidar(true)])).then(render);
 }
 function ajustes() {
   abrir(`<h2 style="font-size:20px">Ajustes</h2>
@@ -693,20 +720,25 @@ function ajustes() {
       const url = root.querySelector("#ajUrl").value.trim();
       if (url && !/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(url)) { toast("La URL debe terminar en /exec"); return; }
       if (url !== S.cfg.url) { if (S.cola.length) { toast("Envía los pendientes antes de cambiar de servidor"); return; } S.cfg = { url, persona: null, token: "" }; S.dias = {}; S.local = {}; S.asistencia = {}; S.indic = []; }
-      guardar(); cerrar(); await cargarPersonal(); render();
+      S.personas = []; guardar(); cerrar(); const p = cargarPersonal(); render(); await p; render();
     };
-    const salir = root.querySelector("#ajSalir"); if (salir) salir.onclick = () => { if (S.cola.length && !demo()) { toast("Envía los pendientes antes de cerrar sesión"); return; } S.cfg.persona = null; S.cfg.token = ""; vista = { pantalla: "lista", tab: "hoy", key: null, dia: null }; guardar(); cerrar(); render(); };
+    const salir = root.querySelector("#ajSalir"); if (salir) salir.onclick = () => { if (S.cola.length && !demo()) { toast("Envía los pendientes antes de cerrar sesión"); return; } S.cfg.persona = null; S.cfg.token = ""; if (!demo()) { S.dias = {}; S.indic = []; S.porValidar = []; } vista = { pantalla: "lista", tab: "hoy", key: null, dia: null }; cerrar(); const p = demo() ? null : cargarPersonal(); render(); setTimeout(guardar, 0); if (p) p.then(refrescarLogin); };
     const reset = root.querySelector("#ajReset"); if (reset) reset.onclick = () => { S = nuevoEstado(); memFotos.clear(); try { idb && idb.transaction("f", "readwrite").objectStore("f").clear(); } catch (e) {} guardar(); cerrar(); render(); toast("Demostración reiniciada"); };
   });
 }
-async function cargarPersonal() { if (demo()) { pantallaLogin.personas = null; return; } try { pantallaLogin.personas = await api({ accion: "personal" }); } catch (e) {} }
+async function cargarPersonal() {
+  if (demo()) { pantallaLogin.personas = null; return; }
+  if (cargarPersonal.corriendo) return cargarPersonal.corriendo;
+  cargarPersonal.corriendo = (async () => { try { S.personas = await api({ accion: "personal" }); guardar(); } catch (e) {} })();
+  try { await cargarPersonal.corriendo; } finally { cargarPersonal.corriendo = null; }
+}
 
 /* ============ Eventos ============ */
 $("app").addEventListener("click", e => {
   const t = e.target.closest("button"); if (!t) return;
-  if (t.dataset.tab) { vista.tab = t.dataset.tab; vista.dia = null; if (t.dataset.tab === "validar") descargarPorValidar(true).then(render); return render(); }
+  if (t.dataset.tab) { vista.tab = t.dataset.tab; vista.dia = null; if (t.dataset.tab === "validar") enSegundoPlano(descargarPorValidar(true)).then(render); return render(); }
   if (t.dataset.v) { vista.pantalla = "validar"; vista.vkey = t.dataset.v; window.scrollTo(0, 0); return render(); }
-  if (t.id === "btnRecargarVal") { toast("Actualizando…"); return descargarPorValidar(false).then(render); }
+  if (t.id === "btnRecargarVal") { toast("Actualizando…"); return enSegundoPlano(descargarPorValidar(false)).then(render); }
   if (t.dataset.a === "volverVal") { vista.pantalla = "lista"; vista.vkey = null; return render(); }
   if (t.dataset.a === "validar" || t.dataset.a === "rechazar") { const gv = porValidar().find(x => x.key === vista.vkey); if (gv) decidir(gv, t.dataset.a === "validar" ? "validada" : "rechazada"); return; }
   if (t.dataset.dia) { vista.dia = t.dataset.dia; return render(); }
@@ -736,9 +768,10 @@ async function start(hot) {
   if (hot && hot.vista) vista = hot.vista;
   await abrirIdb(); await cargarFotos();
   if (S.cfg.token && demo()) generarDemo(hoy());
-  await cargarPersonal();
+  const p = !S.cfg.token && !demo() ? cargarPersonal() : null;
   render();
-  if (S.cfg.token && !demo() && navigator.onLine) { enviar(true); descargarSemana(true).then(render); }
+  if (p) p.then(refrescarLogin);
+  if (S.cfg.token && !demo() && navigator.onLine) { enviar(true); actualizarTodo(); }
   try { if ("serviceWorker" in navigator && location.protocol === "https:" && !location.hostname.endsWith("claude.ai") && !location.hostname.includes("claudeusercontent")) navigator.serviceWorker.register("sw.js").catch(() => {}); } catch (e) {}
   if (window.navigator.standalone === false && /iPhone|iPad/.test(navigator.userAgent) && !demo()) toast("Instálala: Compartir › Agregar a pantalla de inicio");
 }
