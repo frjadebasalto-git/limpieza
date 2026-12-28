@@ -180,7 +180,7 @@ const MOTIVOS_PAUSA = ["Comida","Lluvia","Interrupción","Otra tarea"];
 const MOTIVOS_NO = ["Falta de material","Clima","Área ocupada","Sin acceso","Otro"];
 const TIPOS_INC = ["Fuga de agua","Luminaria","Basura acumulada","Daño en área común","Otro"];
 const ZONAS = ["Alberca","Sanitarios","Asadores","Circuito 100","Circuito 200","Circuito 300","Perímetro frontal","Casa Club","Cuarto de basura","Áreas verdes"];
-const VERSION = "0.6.0";
+const VERSION = "0.7.0";
 // Servidor de producción (Apps Script de frjadebasalto). Vacío = modo demostración.
 const SERVIDOR = "https://script.google.com/macros/s/AKfycbyCgLHQMhj_Xn-0e_huWs5NHqzWQkraOCjFkz9F_Wz4j0T3PbaU6207uXTvkRgO4QfB/exec";
 
@@ -312,7 +312,7 @@ async function enviar(silencioso) {
     } else {
       while (S.cola.length) {
         const lote = S.cola.slice(0, 4);
-        const eventos = lote.map(ev => Object.assign({}, ev, { fotos: (ev.fotos || []).map(fid => { const f = memFotos.get(fid) || {}; const m = S.fotosMeta[fid] || {}; return { momento: m.momento, ts: m.ts, lat: m.lat, lng: m.lng, base64: (f.full || "").split(",")[1] || "", mini: f.thumb || "" }; }) }));
+        const eventos = lote.map(ev => Object.assign({}, ev, { fotos: (ev.fotos || []).map(fid => { const f = memFotos.get(fid) || {}; const m = S.fotosMeta[fid] || {}; return { momento: m.momento, ts: m.ts, lat: m.lat, lng: m.lng, origen: m.origen || "", base64: (f.full || "").split(",")[1] || "", mini: f.thumb || "" }; }) }));
         const r = await api({ accion: "sync", token: S.cfg.token, eventos });
         const okIds = new Set(r.resultados.filter(x => x.ok).map(x => x.evento_id));
         const malos = r.resultados.filter(x => !x.ok);
@@ -354,6 +354,40 @@ async function descargarSemana(silencioso) {
 function gps() { return new Promise(res => { try { navigator.geolocation.getCurrentPosition(p => res({ lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6) }), () => res(null), { enableHighAccuracy: true, timeout: 7000, maximumAge: 60000 }); } catch (e) { res(null); } }); }
 
 /* ============ Fotos: comprimir y sellar fecha, hora y lugar ============ */
+/* 0.7.0: fecha original de la foto (EXIF DateTimeOriginal) para fotos de galería o PC de los administradores. */
+async function fechaExif(file) {
+  try {
+    const b = new DataView(await file.slice(0, 256 * 1024).arrayBuffer());
+    if (b.getUint16(0) !== 0xFFD8) return null;
+    let o = 2;
+    while (o + 4 < b.byteLength) {
+      const m = b.getUint16(o), len = b.getUint16(o + 2);
+      if (m === 0xFFE1 && b.getUint32(o + 4) === 0x45786966) {
+        const t = o + 10, le = b.getUint16(t) === 0x4949, u16 = p => b.getUint16(t + p, le), u32 = p => b.getUint32(t + p, le);
+        const leer = (ifd, tag) => { const n = u16(ifd); for (let i = 0; i < n; i++) { const e = ifd + 2 + i * 12; if (u16(e) === tag) return e; } return null; };
+        const texto = e => { let p = u32(e + 8), r = ""; for (let i = 0; i < 19; i++) r += String.fromCharCode(b.getUint8(t + p + i)); return r; };
+        const ifd0 = u32(4); let e = null;
+        const ex = leer(ifd0, 0x8769); if (ex) e = leer(u32(ex + 8), 0x9003);
+        if (!e) e = leer(ifd0, 0x0132);
+        if (!e) return null;
+        const mm = texto(e).match(/^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/);
+        return mm ? new Date(+mm[1], +mm[2] - 1, +mm[3], +mm[4], +mm[5], +mm[6]) : null;
+      }
+      if ((m & 0xFF00) !== 0xFF00) return null;
+      o += 2 + len;
+    }
+  } catch (e) {}
+  return null;
+}
+/* Fecha y origen de una foto: el personal solo usa la cámara; el administrador también galería o PC. */
+async function origenFoto(file) {
+  if (!esAdmin()) return { origen: "", fecha: new Date() };
+  const ahora = Date.now(), exif = await fechaExif(file);
+  if (exif && Math.abs(ahora - exif) <= 10 * 60000) return { origen: "camara", fecha: new Date() };
+  if (exif) return { origen: "galeria", fecha: exif };
+  if (file.lastModified && ahora - file.lastModified > 10 * 60000) return { origen: "galeria_sin_fecha", fecha: new Date() };
+  return { origen: "camara", fecha: new Date() };
+}
 function leerImagen(file) { return new Promise((res, rej) => { const img = new Image(); img.onload = () => res(img); img.onerror = rej; img.src = URL.createObjectURL(file); }); }
 async function procesarFoto(file, sello) {
   const img = await leerImagen(file);
@@ -378,7 +412,7 @@ function cerrar() { $("sheet").classList.add("hide"); $("sheetBody").innerHTML =
 $("sheet").addEventListener("click", e => { if (e.target.id === "sheet") cerrar(); });
 
 /* Paso de fotos reutilizable: devuelve ids de foto o null si se cancela */
-function pasoFotos({ titulo, momento, min, max, sello, guia, extraHtml = "", validar }) {
+function pasoFotos({ titulo, momento, min, max, sello, guia, extraHtml = "", validar, alCambiar }) {
   return new Promise(resolve => {
     const ids = [];
     const pintar = () => {
@@ -386,23 +420,25 @@ function pasoFotos({ titulo, momento, min, max, sello, guia, extraHtml = "", val
       $("pfSlots").innerHTML = slots;
       $("pfCam").classList.toggle("hide", ids.length >= max);
       $("pfOk").disabled = ids.length < min;
-      $("pfCont").textContent = `${ids.length} de ${max} · mínimo ${min}`;
+      $("pfCont").textContent = max ? `${ids.length} de ${max} · mínimo ${min}` : "";
+      alCambiar && alCambiar(ids, $("sheetBody"));
     };
     abrir(`<div class="row2"><h2 style="font-size:20px">${esc(titulo)}</h2><span class="meta" id="pfCont"></span></div>
       ${guia ? `<p class="meta" style="margin:8px 0 0">Guía: toma la foto desde el mismo ángulo que la del antes.</p><div class="grid3">${guia.map(g => `<div class="slot ok"><img src="${g}" alt="Foto del antes"></div>`).join("")}</div>` : ""}
       <div class="grid3" id="pfSlots"></div>
-      <label class="cam" id="pfCam"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg>Tomar foto<input type="file" accept="image/*" capture="environment" id="pfFile" aria-label="Tomar foto"></label>
+      <label class="cam" id="pfCam"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg>${esAdmin() ? "Tomar o elegir foto" : "Tomar foto"}<input type="file" accept="image/*" ${esAdmin() ? "" : 'capture="environment"'} id="pfFile" aria-label="${esAdmin() ? "Tomar o elegir foto" : "Tomar foto"}"></label>
       ${extraHtml}
       <div style="display:grid;gap:8px;margin-top:16px"><button class="big" id="pfOk">Guardar</button><button class="big warn" id="pfNo">Cancelar</button></div>`, root => {
       pintar();
       root.querySelector("#pfFile").addEventListener("change", async e => {
         const file = e.target.files[0]; e.target.value = ""; if (!file) return;
         toast("Procesando foto…");
-        const pos = await gps(), ts = isoLocal();
-        const s2 = `${sello}${pos ? " · GPS ✓" : " · sin GPS"}`;
+        const og = await origenFoto(file), deGaleria = og.origen.startsWith("galeria");
+        const pos = deGaleria ? null : await gps(), ts = isoLocal(og.fecha);
+        const s2 = `${sello}${og.origen === "galeria" ? " · de galería" : og.origen === "galeria_sin_fecha" ? " · galería sin fecha" : pos ? " · GPS ✓" : " · sin GPS"}`;
         try {
-          const f = await procesarFoto(file, [`${new Date().toLocaleDateString("es-MX")} ${hora(ts)}`, s2]);
-          const id = uid("F"); fotoPut(id, f); S.fotosMeta[id] = { momento, ts, lat: pos?.lat ?? null, lng: pos?.lng ?? null }; ids.push(id); guardar(); pintar();
+          const f = await procesarFoto(file, [`${og.fecha.toLocaleDateString("es-MX")} ${hora(ts)}`, s2]);
+          const id = uid("F"); fotoPut(id, f); S.fotosMeta[id] = { momento, ts, lat: pos?.lat ?? null, lng: pos?.lng ?? null, origen: og.origen }; ids.push(id); guardar(); pintar();
         } catch (err) { toast("No se pudo leer la foto"); }
       });
       root.querySelector("#pfSlots").addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (b) { ids.splice(+b.dataset.del, 1); pintar(); } });
@@ -688,6 +724,68 @@ document.addEventListener("change", e => {
   if (e.target.id === "rvAct") revisarActualizar($("sheetBody"));
 });
 
+/* ============ Registrar por el personal (0.7.0) ============
+ * Un administrador captura una actividad a nombre del personal (sin celular o después) con fotos de cámara, galería o PC.
+ * Las horas salen de las fotos (antes → inicio, después → término) y se pueden corregir.
+ * Queda por validar y marcada; quien la capturó no la valida: otro administrador o la validación automática. */
+const CAPTURABLES = ["pendiente", "en_proceso", "en_pausa", "rechazada", "sin_asignar", "vencida"];
+const hhmm = iso => { const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const isoDe = (f, hm) => { const [y, m, d] = f.split("-").map(Number), [h, mi] = hm.split(":").map(Number); return isoLocal(new Date(y, m - 1, d, h, mi)); };
+async function capturar(id) {
+  const a = datosResumen().find(x => x.id === id); if (!a) return;
+  let lista = [a];
+  const hermanas = a.bloque ? datosResumen().filter(x => x.id !== a.id && x.fecha === a.fecha && x.bloque === a.bloque && CAPTURABLES.includes(x.estado) && x.evidencia !== "Automático en la app") : [];
+  if (hermanas.length) {
+    const r = await elegir(`${a.bloque}: ${hermanas.length + 1} actividades en bloque`, ["Todo el bloque", "Solo esta"]);
+    if (!r) return;
+    if (r.opcion === "Todo el bloque") lista = [a, ...hermanas];
+  }
+  const tipos = lista.map(x => x.evidencia), antesDespues = tipos.includes("Antes y después"), conFoto = antesDespues || tipos.some(t => t === "1 foto" || t === "Registro de datos + foto");
+  const agua = lista.some(x => x.actividad_id === "AL-01"), est = lista.reduce((s, x) => s + (Number(x.min_estandar) || 0), 0);
+  const quien = a.persona || "el personal", titulo = lista.length > 1 ? a.bloque : a.actividad, sello = `${titulo} · por ${S.cfg.persona?.nombre || ""}`;
+  const delDia = ids => ids.map(i => S.fotosMeta[i]).filter(m => m && m.ts && m.ts.slice(0, 10) === a.fecha && m.origen !== "galeria_sin_fecha").map(m => m.ts).sort();
+  let antes = { ids: [] };
+  if (antesDespues) {
+    antes = await pasoFotos({ titulo: "Fotos del antes", momento: "antes", min: 1, max: 3, sello,
+      extraHtml: `<p class="meta" style="margin:10px 0 0">Registro por ${esc(quien)} · ${esc(fechaLarga(a.fecha))} · ${esc(titulo)}</p>` });
+    if (!antes) return;
+  }
+  const tAntes = delDia(antes.ids);
+  const plan = planDia(datosResumen().filter(x => x.fecha === a.fecha), a.fecha)[a.id];
+  const iniPlan = plan ? hm(plan - (Number(a.min_estandar) || 0)).padStart(5, "0") : "";
+  const iniDef = tAntes[0] ? hhmm(tAntes[0]) : antesDespues || !conFoto ? iniPlan : "";
+  const aguaHtml = agua ? `<label class="f">Cloro libre (ppm)<input class="t" id="agCl" inputmode="decimal"></label><label class="f">pH<input class="t" id="agPh" inputmode="decimal"></label><label class="f">Temperatura (°C)<input class="t" id="agTe" inputmode="decimal"></label>` : "";
+  const r = await pasoFotos({
+    titulo: antesDespues ? "Fotos del después" : conFoto ? "Foto de evidencia" : "Registrar como hecha", momento: "despues", min: conFoto ? 1 : 0, max: conFoto ? 3 : 0, sello,
+    extraHtml: `<p class="meta" style="margin:10px 0 0">Registro por ${esc(quien)} · ${esc(fechaLarga(a.fecha))} · ${esc(titulo)}${lista.length > 1 ? ` (${lista.map(x => x.actividad_id).join(", ")})` : ""}</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="f">Inicio<input class="t" type="time" id="cpIni" value="${iniDef}"></label><label class="f">Término<input class="t" type="time" id="cpFin"></label></div>
+      <p class="meta" style="margin:6px 0 0">Las horas salen de las fotos; corrígelas si no coinciden. Estándar: ${est} min.</p>${aguaHtml}
+      <label class="f">Comentario<textarea class="t" id="cpTxt" rows="2" placeholder="Ej. Fernando no trajo celular"></textarea></label>`,
+    alCambiar: (ids, root) => {
+      const fin = root.querySelector("#cpFin"), ini = root.querySelector("#cpIni"); if (!fin || fin.dataset.editado) return;
+      const t = delDia(ids); if (t.length) { fin.value = hhmm(t[t.length - 1]); if (!ini.value && !antesDespues) { const d = new Date(t[t.length - 1]); d.setMinutes(d.getMinutes() - est); ini.value = hhmm(d.toISOString()); } }
+      else if (!fin.value) { if (!ini.value) ini.value = iniPlan; if (!ini.value) return; const [h, m] = ini.value.split(":").map(Number), x = h * 60 + m + est; fin.value = `${pad(Math.floor(x / 60) % 24)}:${pad(x % 60)}`; }
+      fin.oninput = () => { fin.dataset.editado = 1; };
+    },
+    validar: root => {
+      const v = q => { const el = root.querySelector(q); return el ? el.value.trim().replace(",", ".") : ""; };
+      const ini = v("#cpIni"), fin = v("#cpFin");
+      if (!ini || !fin) { toast("Indica la hora de inicio y de término"); return null; }
+      if (fin < ini) { toast("El término es antes del inicio"); return null; }
+      if (new Date(isoDe(a.fecha, fin)).getTime() > Date.now() + 10 * 60000) { toast("La hora de término todavía no llega"); return null; }
+      if (agua && (!v("#agCl") || !v("#agPh") || !v("#agTe") || [v("#agCl"), v("#agPh"), v("#agTe")].some(x => isNaN(+x)))) { toast("Captura cloro, pH y temperatura con números"); return null; }
+      return { ini, fin, comentario: v("#cpTxt"), cloro: v("#agCl"), ph: v("#agPh"), temp: v("#agTe") };
+    }
+  });
+  if (!r) return;
+  const d = r.datos, inicio = isoDe(a.fecha, d.ini), fin = isoDe(a.fecha, d.fin);
+  encolar({ tipo: "captura", programada_ids: lista.map(x => x.id), inicio, fin, comentario: d.comentario, cloro: d.cloro, ph: d.ph, temperatura: d.temp, fotos: [...antes.ids, ...r.ids] });
+  lista.forEach(x => Object.assign(x, { estado: "por_validar", inicio, fin, capturado_por: S.cfg.persona?.nombre || "", motivo_rechazo: "" }));
+  if (demo()) setLocal(lista.map(x => x.id), { estado: "por_validar", inicio, fin, capturado_por: S.cfg.persona?.nombre || "" });
+  guardar(); render();
+  toast("Registrado por " + quien + ". Lo valida otro administrador.");
+}
+
 function filaArea(nombre, ev, clave) {
   return `<button class="av-row" data-area="${esc(clave)}"><span class="sem ${ev.sem}" aria-label="${SEM[ev.sem]}"></span><span class="n"><b>${esc(nombre)}</b><span>${ev.hechas} de ${ev.total} · ${esc(ev.txt)}${ev.rev ? ` · <span class="cal cal-${ev.rev}" style="padding:0 7px;font-size:12px">${CAL[ev.rev]}</span>` : ""}</span></span><span class="p">${ev.pct}%</span><span class="meta">›</span></button>`;
 }
@@ -754,13 +852,14 @@ function pantallaArea(tabs, todas, modo) {
   html += acts.length ? acts.map(a => `<div class="card" style="cursor:default"><div class="row2"><span class="pill st-${a.estado}">${ETQ[a.estado] || a.estado}</span><span class="meta">${modo === "hoy" ? "Plan " + hm(plan[a.id] - (Number(a.min_estandar) || 0)) : fechaLarga(a.fecha)}</span></div>
     <h3>${esc(a.actividad)}</h3><div class="meta">${esc(a.actividad_id)} · ${esc(a.persona || "")}${a.inicio ? ` · ${hora(a.inicio)}–${a.fin ? hora(a.fin) : "…"}` : ""}${a.min_efectivos ? ` · ${Math.round(a.min_efectivos)} de ${a.min_estandar} min` : ` · Estándar ${a.min_estandar} min`}${a.critica ? " · crítica" : ""}</div>
     ${a.motivo_rechazo && a.estado === "rechazada" ? `<div style="font-size:13px;color:var(--red);margin-top:4px">“${esc(a.motivo_rechazo)}”</div>` : ""}
-    <div class="row2" style="margin-top:8px">${revDe(a.id) ? `<span class="cal cal-${revDe(a.id).calificacion}">Revisión: ${CAL[revDe(a.id).calificacion]}</span>` : "<span></span>"}${a.fecha === f ? `<button class="big sec2" data-rev="${esc(a.id)}" style="width:auto;min-height:38px;padding:0 14px;font-size:14px">Revisar</button>` : ""}</div></div>`).join("") : `<div class="empty">Sin actividades</div>`;
+    ${a.capturado_por ? `<div class="meta" style="margin-top:4px">Registrada por ${esc(a.capturado_por)}</div>` : ""}
+    <div class="row2" style="margin-top:8px;gap:8px">${revDe(a.id) ? `<span class="cal cal-${revDe(a.id).calificacion}">Revisión: ${CAL[revDe(a.id).calificacion]}</span>` : "<span></span>"}<span style="display:flex;gap:8px">${CAPTURABLES.includes(a.estado) && a.fecha <= f ? `<button class="big sec2" data-cap="${esc(a.id)}" style="width:auto;min-height:38px;padding:0 12px;font-size:14px">Registrar por ${esc((a.persona || "personal").split(" ")[0])}</button>` : ""}${a.fecha === f ? `<button class="big sec2" data-rev="${esc(a.id)}" style="width:auto;min-height:38px;padding:0 12px;font-size:14px">Revisar</button>` : ""}</span></div></div>`).join("") : `<div class="empty">Sin actividades</div>`;
   $("app").innerHTML = html;
 }
 
 /* ============ Validación del administrador ============ */
 const esAdmin = () => ["admin", "supervisor"].includes(S.cfg.persona?.rol);
-const ALERTAS = { sin_gps: "Sin GPS", muy_rapida: "Muy rápida", muy_lenta: "Muy lenta" };
+const ALERTAS = { sin_gps: "Sin GPS", muy_rapida: "Muy rápida", muy_lenta: "Muy lenta", captura_admin: "Registrada por administrador", foto_sin_fecha: "Foto sin fecha original", foto_otro_dia: "Foto de otro día" };
 const NOMBRE_DEMO = { "TRB-01": "Personal de limpieza 1", "ADM-01": "Administrador" };
 /* Grupos por validar: en demostración salen de este teléfono; con servidor, de la última descarga. */
 function porValidar() {
@@ -779,12 +878,12 @@ function porValidar() {
   const grupos = {}, out = [];
   (S.porValidar || []).forEach(a => {
     const k = a.fecha + "|" + (a.bloque ? "B:" + a.bloque + "|" + (a.inicio || "") : "A:" + a.id);
-    if (!grupos[k]) { grupos[k] = { key: k, fecha: a.fecha, titulo: a.bloque || a.actividad, items: [], ids: [], persona: a.persona, inicio: a.inicio, fin: a.fin, efectivo: 0, estandar: 0, alertas: [], comentario: a.comentario || "", fotos: [], vistas: {} }; out.push(grupos[k]); }
+    if (!grupos[k]) { grupos[k] = { key: k, fecha: a.fecha, titulo: a.bloque || a.actividad, items: [], ids: [], persona: a.persona, inicio: a.inicio, fin: a.fin, efectivo: 0, estandar: 0, alertas: [], comentario: a.comentario || "", fotos: [], vistas: {}, capturado_por: a.capturado_por || "", capturado_por_nombre: a.capturado_por_nombre || "" }; out.push(grupos[k]); }
     const g = grupos[k];
     g.items.push({ id: a.actividad_id, nombre: a.actividad }); g.ids.push(a.id);
     g.efectivo += Number(a.min_efectivos) || 0; g.estandar += Number(a.min_estandar) || 0;
     String(a.alerta || "").split(",").filter(Boolean).forEach(x => { if (!g.alertas.includes(x)) g.alertas.push(x); });
-    (a.fotos || []).forEach(x => { if (!g.vistas[x.archivo_id]) { g.vistas[x.archivo_id] = 1; g.fotos.push({ m: x.momento, src: x.src, url: x.url }); } });
+    (a.fotos || []).forEach(x => { if (!g.vistas[x.archivo_id]) { g.vistas[x.archivo_id] = 1; g.fotos.push({ m: x.momento, src: x.src, url: x.url, origen: x.origen || "" }); } });
   });
   out.forEach(g => { g.sub = g.items.map(x => x.id).join(" · "); });
   return out;
@@ -829,10 +928,10 @@ function pantallaValidar(tabs) {
 }
 function pantallaValidarDetalle(g) {
   const ratio = g.estandar ? Math.round(g.efectivo / g.estandar * 100) : null;
-  const galeria = m => { const fs = g.fotos.filter(x => x.m === m); return fs.length ? `<div class="grid3">${fs.map(x => x.src ? `<div class="slot ok"><img src="${x.src}" alt="Foto ${m}" loading="lazy" decoding="async"></div>` : `<a class="slot" href="${esc(x.url || "#")}" target="_blank" rel="noopener" style="display:grid;place-items:center;font-size:13px;color:var(--blue);text-decoration:none">Ver foto</a>`).join("")}</div>` : `<p class="meta">Sin fotos</p>`; };
+  const galeria = m => { const fs = g.fotos.filter(x => x.m === m); return fs.length ? `<div class="grid3">${fs.map(x => x.src ? `<div class="slot ok"><img src="${x.src}" alt="Foto ${m}" loading="lazy" decoding="async">${x.origen && x.origen.startsWith("galeria") ? `<span style="position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.65);color:#fff;font-size:11px;padding:2px 6px;border-radius:6px">${x.origen === "galeria" ? "Galería" : "Sin fecha"}</span>` : ""}</div>` : `<a class="slot" href="${esc(x.url || "#")}" target="_blank" rel="noopener" style="display:grid;place-items:center;font-size:13px;color:var(--blue);text-decoration:none">Ver foto</a>`).join("")}</div>` : `<p class="meta">Sin fotos</p>`; };
   $("app").innerHTML = `<button class="big sec2" data-a="volverVal" style="margin-bottom:12px">‹ Por validar</button>
     <div class="row2"><span class="pill st-por_validar">Por validar</span><span class="meta">${esc(fechaLarga(g.fecha))}</span></div>
-    <h2 style="font-size:24px;margin-top:8px">${esc(g.titulo)}</h2><div class="meta">${esc(g.persona || "")}</div>
+    <h2 style="font-size:24px;margin-top:8px">${esc(g.titulo)}</h2><div class="meta">${esc(g.persona || "")}${g.capturado_por_nombre ? ` · registrada por ${esc(g.capturado_por_nombre)}` : ""}</div>
     <div class="grid3" style="margin-top:12px">
       <div class="card" style="margin:0;padding:10px"><div class="meta">Tiempo efectivo</div><b style="font-size:20px">${g.efectivo} min</b></div>
       <div class="card" style="margin:0;padding:10px"><div class="meta">Estándar</div><b style="font-size:20px">${g.estandar} min</b></div>
@@ -844,7 +943,10 @@ function pantallaValidarDetalle(g) {
     <div class="sec">Después</div>${galeria("despues")}
     ${g.comentario ? `<div class="sec">Comentario</div><p style="margin:0;font-size:15px">${esc(g.comentario)}</p>` : ""}
     <ul class="items">${g.items.map(a => `<li><b>${esc(a.id)}</b><span>${esc(a.nombre)}</span></li>`).join("")}</ul>
-    <div style="display:flex;gap:10px;margin-top:18px"><button class="big sec2" style="flex:1;color:var(--red);border-color:var(--red)" data-a="rechazar">Rechazar</button><button class="big" style="flex:2" data-a="validar">Validar</button></div>`;
+    ${g.capturado_por && g.capturado_por === S.cfg.persona?.id
+      ? `<div class="card" style="cursor:default;margin-top:18px"><b>La registraste tú.</b><div class="meta">La valida otro administrador; si nadie lo hace, se valida sola al vencer el plazo. Puedes rechazarla si hay que corregirla.</div></div>
+         <button class="big sec2" style="width:100%;color:var(--red);border-color:var(--red)" data-a="rechazar">Rechazar para corregir</button>`
+      : `<div style="display:flex;gap:10px;margin-top:18px"><button class="big sec2" style="flex:1;color:var(--red);border-color:var(--red)" data-a="rechazar">Rechazar</button><button class="big" style="flex:2" data-a="validar">Validar</button></div>`}`;
 }
 
 function render() {
@@ -976,6 +1078,7 @@ $("app").addEventListener("click", e => {
   if (t.id === "btnRevisar") return revisar({ area: vista.area || "" });
   if (t.dataset.revArea) return revisar({ area: t.dataset.revArea });
   if (t.dataset.rev) return revisar({ programada_id: t.dataset.rev });
+  if (t.dataset.cap) return capturar(t.dataset.cap);
   if (t.id === "btnAvance") { toast("Actualizando…"); return enSegundoPlano(descargarResumen(false)).then(render); }
   if (t.dataset.v) { vista.pantalla = "validar"; vista.vkey = t.dataset.v; window.scrollTo(0, 0); return render(); }
   if (t.id === "btnRecargarVal") { toast("Actualizando…"); return enSegundoPlano(descargarPorValidar(false)).then(render); }
