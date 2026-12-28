@@ -165,7 +165,7 @@ const MOTIVOS_PAUSA = ["Comida","Lluvia","Interrupción","Otra tarea"];
 const MOTIVOS_NO = ["Falta de material","Clima","Área ocupada","Sin acceso","Otro"];
 const TIPOS_INC = ["Fuga de agua","Luminaria","Basura acumulada","Daño en área común","Otro"];
 const ZONAS = ["Alberca","Sanitarios","Asadores","Circuito 100","Circuito 200","Circuito 300","Perímetro frontal","Casa Club","Cuarto de basura","Áreas verdes"];
-const VERSION = "0.3.3";
+const VERSION = "0.4.0";
 // Servidor de producción (Apps Script de frjadebasalto). Vacío = modo demostración.
 const SERVIDOR = "https://script.google.com/macros/s/AKfycbyCgLHQMhj_Xn-0e_huWs5NHqzWQkraOCjFkz9F_Wz4j0T3PbaU6207uXTvkRgO4QfB/exec";
 
@@ -224,6 +224,22 @@ function generarDemo(desde) {
 }
 
 /* ============ Tarjetas: agrupar por bloque ============ */
+/* Ruta del día (0.4.0): primero lo exterior, cuando hay menos sol; a media mañana las áreas comunes;
+ * en la tarde el mantenimiento de la alberca. La apertura de la alberca (bombas, caldera, cubierta y muestra)
+ * va al inicio porque es corta y deja la alberca lista para los residentes.
+ * Para cambiar el orden basta con mover claves dentro de cada lista o mover las secciones. */
+const RUTA = [
+  ["Inicio · Apertura de alberca", ["AL-03", "AL-04", "AL-06", "AL-01", "AL-02"]],
+  ["Mañana · Exteriores", ["VI-06", "VI-01", "VI-02", "VI-03", "VI-04", "VI-05", "JA-05", "JA-01", "JA-02", "JA-03", "JA-04"]],
+  ["Mañana · Basura", ["RE-01", "RE-03", "RE-02"]],
+  ["Media mañana · Áreas comunes", ["CC-01", "CC-02", "CC-04", "CC-03", "CC-05", "CC-06", "SA-01", "SA-02", "SA-03", "SA-04", "SA-05", "SA-06", "AS-02", "AS-01", "AS-03"]],
+  ["Tarde · Mantenimiento de alberca", ["AL-05", "AL-08", "AL-07", "AL-09"]],
+  ["Cierre del día", ["CO-01", "CO-05", "CO-02", "CO-04", "CO-03"]],
+];
+const RUTA_POS = {}; RUTA.forEach(([titulo, ids], z) => ids.forEach((id, i) => { RUTA_POS[id] = { z, i, titulo }; }));
+const rutaDe = g => g.tipo === "extra" ? { z: -1, i: 0, titulo: "Extraordinarias" } : g.items.map(a => RUTA_POS[a.actividad_id]).filter(Boolean).sort((a, b) => a.z - b.z || a.i - b.i)[0] || { z: 99, i: 0, titulo: "Otras" };
+/* Tarjetas con un encabezado cada vez que cambia la sección de la ruta. */
+const conSecciones = (gs, f, activa) => { let ant = null; return gs.map(g => { const t = g.ruta.titulo, h = t !== ant ? `<div class="sec">${esc(t)}</div>` : ""; ant = t; return h + tarjetaHtml(g, f, activa); }).join(""); };
 function tarjetas(f) {
   const lista = (S.dias[f] || []).map(a => Object.assign({}, a, S.local[a.id] || {}));
   const grupos = [], porBloque = {};
@@ -250,8 +266,8 @@ function tarjetas(f) {
     g.pausas = (it[0].pausas || []);
     g.fotos = it[0].fotos || [];
   });
-  const orden = { en_proceso: 0, en_pausa: 0, rechazada: 1, pendiente: 2, por_validar: 3, no_realizada: 4, vencida: 4, validada: 5 };
-  return grupos.sort((a, b) => (b.tipo === "extra") - (a.tipo === "extra") || orden[a.estado] - orden[b.estado]);
+  grupos.forEach(g => { g.ruta = rutaDe(g); });
+  return grupos.sort((a, b) => a.ruta.z - b.ruta.z || a.ruta.i - b.ruta.i);
 }
 const ETQ = { pendiente: "Pendiente", en_proceso: "● En proceso", en_pausa: "En pausa", por_validar: "Por validar", validada: "✓ Validada", rechazada: "Rechazada", no_realizada: "No realizada", vencida: "Vencida" };
 const cerrada = e => ["por_validar","validada","no_realizada","vencida"].includes(e);
@@ -639,7 +655,7 @@ function render() {
   if (vista.tab === "semana") {
     if (vista.dia) {
       const gs = tarjetas(vista.dia);
-      app.innerHTML = tabs + `<button class="big sec2" id="volverSem" style="margin-bottom:12px">‹ Volver a la semana</button><div class="sec">${fechaLarga(vista.dia)} · solo lectura</div>` + (gs.length ? gs.map(g => tarjetaHtml(g, vista.dia, false)).join("") : `<div class="empty">Sin actividades</div>`);
+      app.innerHTML = tabs + `<button class="big sec2" id="volverSem" style="margin-bottom:12px">‹ Volver a la semana</button><div class="sec">${fechaLarga(vista.dia)} · solo lectura</div>` + (gs.length ? conSecciones(gs, vista.dia, false) : `<div class="empty">Sin actividades</div>`);
     } else {
       app.innerHTML = tabs + Array.from({ length: 7 }, (_, i) => { const d = sumar(f, i), gs = tarjetas(d); const dom = deStr(d).getDay() === 0; return `<button class="card weekday" data-dia="${d}"><span><b>${fechaLarga(d)}</b>${i === 0 ? ' <span class="pill st-en_proceso">Hoy</span>' : ""}<br><span class="meta">${dom && !gs.length ? "Descanso del personal" : gs.length + " actividades · " + gs.reduce((s, g) => s + g.min, 0) + " min estimados"}</span></span><span class="meta">›</span></button>`; }).join("");
     }
@@ -649,8 +665,10 @@ function render() {
   let html = tabs;
   if (!a?.entrada) html += `<button class="big" id="btnEntrada" style="margin-bottom:12px">Registrar entrada</button>`;
   if (S.indic.length) html += `<div class="sec">Indicaciones del administrador</div>` + S.indic.map((q, i) => `<button class="card extra" data-q="${i}"><span class="pill" style="background:var(--amb);color:#fff">AL-05</span><h3>Aplicar químicos</h3><div class="meta">${esc(q.indicacion)}</div></button>`).join("");
-  const abiertas = gs.filter(g => !cerrada(g.estado)), hechas = gs.filter(g => cerrada(g.estado));
-  html += abiertas.length ? abiertas.map(g => tarjetaHtml(g, f, true)).join("") : `<div class="empty">${gs.length ? "Terminaste todas las actividades de hoy." : !S.dias[f] && descargando ? "Descargando tus actividades…" : "Hoy no tienes actividades."}</div>`;
+  const enCurso = gs.filter(g => g.estado === "en_proceso" || g.estado === "en_pausa");
+  const abiertas = gs.filter(g => !cerrada(g.estado) && !enCurso.includes(g)), hechas = gs.filter(g => cerrada(g.estado));
+  if (enCurso.length) html += `<div class="sec">En curso</div>` + enCurso.map(g => tarjetaHtml(g, f, true)).join("");
+  html += abiertas.length ? conSecciones(abiertas, f, true) : enCurso.length ? "" : `<div class="empty">${gs.length ? "Terminaste todas las actividades de hoy." : !S.dias[f] && descargando ? "Descargando tus actividades…" : "Hoy no tienes actividades."}</div>`;
   if (hechas.length) html += `<div class="sec">Terminadas (${hechas.length})</div>` + hechas.map(g => tarjetaHtml(g, f, true)).join("");
   app.innerHTML = html;
 }
