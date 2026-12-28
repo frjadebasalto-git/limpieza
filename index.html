@@ -77,6 +77,13 @@ main{padding:14px 16px calc(env(safe-area-inset-bottom) + 96px);max-width:640px;
 .av-row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px}
 .av-row .n{flex:1;min-width:0}.av-row .n b{display:block;font-size:15px}.av-row .n span{font-size:13px;color:var(--mut)}
 .av-row .p{font-size:17px;font-weight:650}
+.cal{display:inline-block;padding:3px 10px;border-radius:99px;font-size:13px;font-weight:650}
+.cal-bien{background:var(--grn-bg);color:var(--grn)}.cal-regular{background:#FEF3C7;color:#92400E}.cal-mal{background:var(--red-bg);color:var(--red)}
+.rev-fotos{display:flex;gap:6px;margin-top:8px}.rev-fotos img{width:64px;height:64px;object-fit:cover;border-radius:8px}
+#rvCal button[data-o=bien][aria-pressed=true]{background:#16A34A;border-color:#16A34A;color:#fff}
+#rvCal button[data-o=regular][aria-pressed=true]{background:#EAB308;border-color:#EAB308;color:#1c2321}
+#rvCal button[data-o=mal][aria-pressed=true]{background:#DC2626;border-color:#DC2626;color:#fff}
+.btn-rev{display:block;width:100%;min-height:46px;margin:0 0 10px;border-radius:12px;border:1px dashed var(--jade);background:transparent;color:var(--jade);font-weight:650;font-size:15px}
 .big{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:54px;border-radius:14px;border:0;background:var(--jade);color:var(--jade-ink);font-weight:650;font-size:16px}
 .big.sec2{background:var(--card);color:var(--ink);border:2px solid var(--ink)}
 .big.warn{background:transparent;color:var(--red);border:0;min-height:44px;font-weight:600}
@@ -173,7 +180,7 @@ const MOTIVOS_PAUSA = ["Comida","Lluvia","Interrupción","Otra tarea"];
 const MOTIVOS_NO = ["Falta de material","Clima","Área ocupada","Sin acceso","Otro"];
 const TIPOS_INC = ["Fuga de agua","Luminaria","Basura acumulada","Daño en área común","Otro"];
 const ZONAS = ["Alberca","Sanitarios","Asadores","Circuito 100","Circuito 200","Circuito 300","Perímetro frontal","Casa Club","Cuarto de basura","Áreas verdes"];
-const VERSION = "0.5.0";
+const VERSION = "0.6.0";
 // Servidor de producción (Apps Script de frjadebasalto). Vacío = modo demostración.
 const SERVIDOR = "https://script.google.com/macros/s/AKfycbyCgLHQMhj_Xn-0e_huWs5NHqzWQkraOCjFkz9F_Wz4j0T3PbaU6207uXTvkRgO4QfB/exec";
 
@@ -316,6 +323,7 @@ async function enviar(silencioso) {
         if (malos.length) { toast("No se aceptó un registro: " + malos[0].error); break; }
       }
       await descargarSemana(true);
+      if (esAdmin()) await descargarResumen(true);
       if (!S.cola.length) toast("Todo enviado");
       limpio = !S.cola.length || !enviar.rechazo;
     }
@@ -608,8 +616,80 @@ async function descargarResumen(silencioso) {
   try { const d = await api({ accion: "resumen", token: S.cfg.token, desde: lunesDe(hoy()), dias: 7 }); S.resumen = Object.assign(d, { descargado: new Date().toISOString() }); guardar(); }
   catch (e) { if (!silencioso) toast(e.message.includes("fetch") ? "Sin conexión" : e.message); }
 }
+/* ============ Revisión en sitio del administrador (0.6.0) ============
+ * El administrador califica un área o una actividad (Bien / Regular / Mal) con 1 a 3 fotos y comentario.
+ * Funciona sin internet: se guarda en la cola y se envía como evento "revision".
+ * Si califica Mal una actividad ya terminada y pide que se repita, vuelve a la lista del personal como rechazada. */
+const CAL = { bien: "Bien", regular: "Regular", mal: "Mal" };
+function datosRevisiones() {
+  const enCola = new Set(S.cola.map(e => e.evento_id));
+  const locales = (S.revLocal || []).filter(r => demo() || enCola.has(r.id));
+  return [...(demo() ? [] : S.resumen?.revisiones || []), ...locales];
+}
+const fotosRev = r => (r.fotos || []).map(x => typeof x === "string" ? { src: memFotos.get(x)?.thumb || "" } : x).filter(x => x.src);
+function revHtml(r, conArea) {
+  const fs = fotosRev(r);
+  return `<div class="card" style="cursor:default"><div class="row2"><span class="cal cal-${r.calificacion}">${CAL[r.calificacion] || r.calificacion}</span><span class="meta">${r.fecha !== hoy() ? fechaLarga(r.fecha) + " · " : ""}${r.revisada_en ? hora(r.revisada_en) : ""}${r.pendiente ? " · por enviar" : ""}</span></div>
+    <div style="font-size:15px;font-weight:600;margin-top:6px">${conArea ? esc(r.area) + " · " : ""}${r.actividad ? esc(r.actividad) : "Toda el área"}</div>
+    <div class="meta">Revisó ${esc(r.persona || "")}${r.repetir ? " · se pidió repetirla" : ""}</div>
+    ${r.comentario ? `<p style="margin:6px 0 0;font-size:15px">${esc(r.comentario)}</p>` : ""}
+    ${fs.length ? `<div class="rev-fotos">${fs.map(x => x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener"><img src="${x.src}" alt="Foto de la revisión"></a>` : `<img src="${x.src}" alt="Foto de la revisión">`).join("")}</div>` : ""}</div>`;
+}
+const pctBien = rs => pct(rs.filter(r => r.calificacion === "bien").length, rs.length);
+async function revisar(pre = {}) {
+  const f = hoy(), todas = datosResumen().filter(a => a.fecha === f);
+  const areas = [...new Set([...todas.map(a => a.area), ...datosResumen().map(a => a.area)])].filter(Boolean)
+    .sort((x, y) => ordenArea(x, todas.length ? todas : datosResumen()) - ordenArea(y, todas.length ? todas : datosResumen()));
+  if (!areas.length) { toast("Descarga el avance con Wi-Fi para revisar"); return; }
+  const preAct = pre.programada_id ? todas.find(a => a.id === pre.programada_id) : null;
+  let area = preAct ? preAct.area : (pre.area || areas[0]);
+  const opcionesAct = n => `<option value="">Toda el área</option>` + todas.filter(a => a.area === n).map(a => `<option value="${esc(a.id)}" ${preAct && a.id === preAct.id ? "selected" : ""}>${esc(a.actividad)} · ${ETQ[a.estado] || a.estado}</option>`).join("");
+  revisar.todas = todas; revisar.opcionesAct = opcionesAct;
+  const r = await pasoFotos({
+    titulo: "Revisión en sitio", momento: "revision", min: 1, max: 3, sello: "Revisión " + (S.cfg.persona?.nombre || ""),
+    extraHtml: `<label class="f">Área<select class="t" id="rvArea">${areas.map(a => `<option ${a === area ? "selected" : ""}>${esc(a)}</option>`).join("")}</select></label>
+      <label class="f">Actividad<select class="t" id="rvAct">${opcionesAct(area)}</select></label>
+      <div class="f" style="margin-top:12px;font-size:14px;font-weight:600">¿Cómo quedó?</div>
+      <div class="chips" id="rvCal" style="margin-top:6px">${Object.entries(CAL).map(([k, v]) => `<button aria-pressed="false" data-o="${k}">${v}</button>`).join("")}</div>
+      <label class="f">Comentario<textarea class="t" id="rvTxt" rows="2" placeholder="Qué encontraste"></textarea></label>
+      <label class="f hide" id="rvRepBox" style="display:none;gap:10px;align-items:center;font-weight:500"><input type="checkbox" id="rvRep" style="width:22px;height:22px"> Pedir al personal que la repita</label>
+      <p class="meta hide" id="rvRepNota" style="margin:6px 0 0"></p>`,
+    validar: root => {
+      const cal = root.querySelector("#rvCal [aria-pressed=true]");
+      if (!cal) { toast("Elige Bien, Regular o Mal"); return null; }
+      const rep = cal.dataset.o === "mal" && root.querySelector("#rvRep").checked && !root.querySelector("#rvRepBox").classList.contains("hide");
+      const txt = root.querySelector("#rvTxt").value.trim();
+      if (rep && !txt) { toast("Escribe qué faltó para que lo repita"); return null; }
+      return { area: root.querySelector("#rvArea").value, programada_id: root.querySelector("#rvAct").value, calificacion: cal.dataset.o, comentario: txt, repetir: rep };
+    }
+  });
+  if (!r) return;
+  const ts = isoLocal(), pos = await gps(), d = r.datos, act = todas.find(a => a.id === d.programada_id);
+  const ev = { tipo: "revision", ts, area: d.area, programada_id: d.programada_id || "", calificacion: d.calificacion, comentario: d.comentario, repetir: d.repetir, lat: pos?.lat ?? null, lng: pos?.lng ?? null, fotos: r.ids };
+  encolar(ev);
+  S.revLocal = (S.revLocal || []).filter(x => demo() || S.cola.some(e => e.evento_id === x.id)).concat({
+    id: ev.evento_id, fecha: f, revisada_en: ts, area: d.area, programada_id: d.programada_id || "", actividad_id: act?.actividad_id || "", actividad: act?.actividad || "",
+    calificacion: d.calificacion, comentario: d.comentario, persona: S.cfg.persona?.nombre || "", repetir: d.repetir && act && HECHA.includes(act.estado), fotos: r.ids, pendiente: true });
+  if (d.repetir && act && HECHA.includes(act.estado)) { act.estado = "rechazada"; act.motivo_rechazo = "Revisión en sitio: " + d.comentario; if (demo()) setLocal([act.id], { estado: "rechazada", motivo_rechazo: act.motivo_rechazo }); }
+  guardar(); render();
+  toast(d.repetir && act && HECHA.includes(act.estado) ? "Revisión guardada · se regresó al personal" : "Revisión guardada");
+}
+function revisarActualizar(root) {
+  const cal = root.querySelector("#rvCal [aria-pressed=true]")?.dataset.o, act = (revisar.todas || []).find(a => a.id === root.querySelector("#rvAct").value);
+  const box = root.querySelector("#rvRepBox"), nota = root.querySelector("#rvRepNota");
+  const puede = cal === "mal" && act && HECHA.includes(act.estado);
+  box.classList.toggle("hide", !puede); box.style.display = puede ? "flex" : "none";
+  const txt = cal === "mal" && !act ? "Para pedir que se repita, elige la actividad." : cal === "mal" && act && !HECHA.includes(act.estado) ? "La actividad aún no está terminada; queda registrada la revisión." : "";
+  nota.textContent = txt; nota.classList.toggle("hide", !txt);
+}
+document.addEventListener("click", e => { const b = e.target.closest("#rvCal button"); if (!b) return; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); revisarActualizar($("sheetBody")); });
+document.addEventListener("change", e => {
+  if (e.target.id === "rvArea") { $("rvAct").innerHTML = revisar.opcionesAct(e.target.value); revisarActualizar($("sheetBody")); }
+  if (e.target.id === "rvAct") revisarActualizar($("sheetBody"));
+});
+
 function filaArea(nombre, ev, clave) {
-  return `<button class="av-row" data-area="${esc(clave)}"><span class="sem ${ev.sem}" aria-label="${SEM[ev.sem]}"></span><span class="n"><b>${esc(nombre)}</b><span>${ev.hechas} de ${ev.total} · ${esc(ev.txt)}</span></span><span class="p">${ev.pct}%</span><span class="meta">›</span></button>`;
+  return `<button class="av-row" data-area="${esc(clave)}"><span class="sem ${ev.sem}" aria-label="${SEM[ev.sem]}"></span><span class="n"><b>${esc(nombre)}</b><span>${ev.hechas} de ${ev.total} · ${esc(ev.txt)}${ev.rev ? ` · <span class="cal cal-${ev.rev}" style="padding:0 7px;font-size:12px">${CAL[ev.rev]}</span>` : ""}</span></span><span class="p">${ev.pct}%</span><span class="meta">›</span></button>`;
 }
 function pantallaAvance(tabs) {
   const f = hoy(), todas = datosResumen(), modo = vista.av || "hoy";
@@ -618,7 +698,8 @@ function pantallaAvance(tabs) {
     <p class="meta" style="margin:0 2px 10px"><span class="sem v"></span> al ritmo o cumplido · <span class="sem a"></span> atrasado o ${Math.round((S.resumen?.umbrales?.seguimiento || .85) * 100)}–${Math.round((S.resumen?.umbrales?.satisfactorio || .95) * 100) - 1}% · <span class="sem r"></span> muy atrasado, no realizada o menos de ${Math.round((S.resumen?.umbrales?.seguimiento || .85) * 100)}% · La calidad del agua es crítica.</p>`;
   if (!todas.length && !demo()) { $("app").innerHTML = tabs + sw + `<div class="empty">${descargando ? "Descargando el avance…" : "Sin datos. Toca Actualizar con Wi-Fi."}</div>` + pie; return; }
   if (vista.area) return pantallaArea(tabs, todas, modo);
-  let html = tabs + sw;
+  let html = tabs + sw + `<button class="btn-rev" id="btnRevisar">＋ Revisión en sitio</button>`;
+  const revs = datosRevisiones();
   if (modo === "hoy") {
     const acts = todas.filter(a => a.fecha === f && a.asignada_a !== "ADMIN" || a.fecha === f && deStr(f).getDay() === 0);
     const plan = planDia(acts, f), ev = evaluar(acts, f, plan);
@@ -627,7 +708,14 @@ function pantallaAvance(tabs) {
       <div class="av-bar"><i style="width:${ev.pct}%;background:${ev.sem === "r" ? "#DC2626" : ev.sem === "a" ? "#EAB308" : "#16A34A"}"></i><b style="left:calc(${Math.min(ev.pctEsperado ?? 0, 100)}% - 1px)"></b></div>
       <div class="meta">${ev.hechas} de ${ev.total} actividades${ev.rech ? ` · ${ev.rech} rechazada${ev.rech > 1 ? "s" : ""}` : ""}${ev.fallas ? ` · ${ev.fallas} no realizada${ev.fallas > 1 ? "s" : ""}` : ""}</div></div>`;
     const areas = [...new Set(acts.map(a => a.area))].sort((x, y) => ordenArea(x, acts) - ordenArea(y, acts));
-    html += areas.length ? areas.map(n => { const aa = acts.filter(a => a.area === n); return filaArea(n, evaluar(aa, f, plan), n); }).join("") : `<div class="empty">Hoy no hay actividades programadas.</div>`;
+    const revHoy = revs.filter(r => r.fecha === f);
+    if (revHoy.length) html += `<p class="meta" style="margin:-4px 2px 10px">Revisiones en sitio hoy: ${revHoy.length} · ${Object.keys(CAL).map(k => [k, revHoy.filter(r => r.calificacion === k).length]).filter(x => x[1]).map(([k, n]) => `${n} ${CAL[k]}`).join(", ")}</p>`;
+    html += areas.length ? areas.map(n => {
+      const aa = acts.filter(a => a.area === n), e = evaluar(aa, f, plan);
+      const ult = revHoy.filter(r => r.area === n).sort((x, y) => String(y.revisada_en).localeCompare(String(x.revisada_en)))[0];
+      if (ult) { e.rev = ult.calificacion; if (ult.calificacion === "mal" && e.sem !== "r") e.sem = "a"; }
+      return filaArea(n, e, n);
+    }).join("") : `<div class="empty">Hoy no hay actividades programadas.</div>`;
   } else {
     const lun = lunesDe(f), dias = Array.from({ length: 7 }, (_, i) => sumar(lun, i));
     const cerrados = todas.filter(a => a.fecha >= lun && a.fecha < f);
@@ -641,6 +729,14 @@ function pantallaAvance(tabs) {
       const areas = [...new Set(cerrados.map(a => a.area))].sort((x, y) => ordenArea(x, cerrados) - ordenArea(y, cerrados));
       html += areas.map(n => filaArea(n, evaluar(cerrados.filter(a => a.area === n), sumar(f, -1), {}), n)).join("");
     }
+    const revSem = revs.filter(r => r.fecha >= lun && r.fecha <= f);
+    html += `<div class="sec">Calidad · revisiones en sitio</div>`;
+    if (revSem.length) {
+      html += `<div class="card" style="cursor:default"><div style="display:flex;align-items:baseline;gap:8px"><b style="font-size:28px">${pctBien(revSem)}%</b><span class="meta">Bien · ${revSem.length} revisi${revSem.length > 1 ? "ones" : "ón"} (${Object.keys(CAL).map(k => `${revSem.filter(r => r.calificacion === k).length} ${CAL[k]}`).join(", ")})</span></div></div>`;
+      const ar = [...new Set(revSem.map(r => r.area))];
+      html += ar.map(n => { const rs = revSem.filter(r => r.area === n), p = pctBien(rs), sem = rs.some(r => r.calificacion === "mal") ? "r" : p >= 100 ? "v" : "a";
+        return `<button class="av-row" data-area="${esc(n)}"><span class="sem ${sem}"></span><span class="n"><b>${esc(n)}</b><span>${rs.length} revisi${rs.length > 1 ? "ones" : "ón"} · ${Object.keys(CAL).map(k => [k, rs.filter(r => r.calificacion === k).length]).filter(x => x[1]).map(([k, c]) => `${c} ${CAL[k]}`).join(", ")}</span></span><span class="p">${p}%</span><span class="meta">›</span></button>`; }).join("");
+    } else html += `<p class="meta" style="margin:0 2px 10px">Aún no hay revisiones esta semana.</p>`;
     html += `<div class="sec">Por día</div>` + dias.map(d => { const aa = todas.filter(a => a.fecha === d); const e = evaluar(aa, d, planDia(aa, d)); return `<div class="av-row" style="cursor:default"><span class="sem ${aa.length ? e.sem : "g"}"></span><span class="n"><b>${fechaLarga(d)}${d === f ? " · hoy" : ""}</b><span>${aa.length ? (d > f ? aa.length + " programadas" : `${e.hechas} de ${e.total}${d === f ? " · en curso" : ""}`) : "Sin actividades"}</span></span><span class="p">${aa.length && d <= f ? e.pct + "%" : ""}</span></div>`; }).join("");
   }
   $("app").innerHTML = html + pie;
@@ -651,9 +747,14 @@ function pantallaArea(tabs, todas, modo) {
   const acts = modo === "hoy" ? todas.filter(a => a.fecha === f && a.area === n) : todas.filter(a => a.fecha >= lunesDe(f) && a.fecha < f && a.area === n);
   const plan = modo === "hoy" ? planDia(todas.filter(a => a.fecha === f), f) : {};
   acts.sort((a, b) => a.fecha.localeCompare(b.fecha) || (plan[a.id] || 0) - (plan[b.id] || 0));
+  const revs = datosRevisiones().filter(r => r.area === n && (modo === "hoy" ? r.fecha === f : r.fecha >= lunesDe(f) && r.fecha <= f)).sort((x, y) => String(y.revisada_en).localeCompare(String(x.revisada_en)));
+  html += `<button class="btn-rev" data-rev-area="${esc(n)}">＋ Revisar esta área</button>`;
+  if (revs.length) html += `<div class="sec">Revisiones en sitio</div>` + revs.map(r => revHtml(r, false)).join("") + `<div class="sec">Actividades</div>`;
+  const revDe = id => revs.filter(r => r.programada_id === id)[0];
   html += acts.length ? acts.map(a => `<div class="card" style="cursor:default"><div class="row2"><span class="pill st-${a.estado}">${ETQ[a.estado] || a.estado}</span><span class="meta">${modo === "hoy" ? "Plan " + hm(plan[a.id] - (Number(a.min_estandar) || 0)) : fechaLarga(a.fecha)}</span></div>
     <h3>${esc(a.actividad)}</h3><div class="meta">${esc(a.actividad_id)} · ${esc(a.persona || "")}${a.inicio ? ` · ${hora(a.inicio)}–${a.fin ? hora(a.fin) : "…"}` : ""}${a.min_efectivos ? ` · ${Math.round(a.min_efectivos)} de ${a.min_estandar} min` : ` · Estándar ${a.min_estandar} min`}${a.critica ? " · crítica" : ""}</div>
-    ${a.motivo_rechazo && a.estado === "rechazada" ? `<div style="font-size:13px;color:var(--red);margin-top:4px">“${esc(a.motivo_rechazo)}”</div>` : ""}</div>`).join("") : `<div class="empty">Sin actividades</div>`;
+    ${a.motivo_rechazo && a.estado === "rechazada" ? `<div style="font-size:13px;color:var(--red);margin-top:4px">“${esc(a.motivo_rechazo)}”</div>` : ""}
+    <div class="row2" style="margin-top:8px">${revDe(a.id) ? `<span class="cal cal-${revDe(a.id).calificacion}">Revisión: ${CAL[revDe(a.id).calificacion]}</span>` : "<span></span>"}${a.fecha === f ? `<button class="big sec2" data-rev="${esc(a.id)}" style="width:auto;min-height:38px;padding:0 14px;font-size:14px">Revisar</button>` : ""}</div></div>`).join("") : `<div class="empty">Sin actividades</div>`;
   $("app").innerHTML = html;
 }
 
@@ -854,7 +955,7 @@ function ajustes() {
       if (url !== S.cfg.url) { if (S.cola.length) { toast("Envía los pendientes antes de cambiar de servidor"); return; } S.cfg = { url, persona: null, token: "" }; S.dias = {}; S.local = {}; S.asistencia = {}; S.indic = []; }
       S.personas = []; guardar(); cerrar(); const p = cargarPersonal(); render(); await p; render();
     };
-    const salir = root.querySelector("#ajSalir"); if (salir) salir.onclick = () => { if (S.cola.length && !demo()) { toast("Envía los pendientes antes de cerrar sesión"); return; } S.cfg.persona = null; S.cfg.token = ""; if (!demo()) { S.dias = {}; S.indic = []; S.porValidar = []; S.resumen = null; } vista = { pantalla: "lista", tab: "hoy", key: null, dia: null }; cerrar(); const p = demo() ? null : cargarPersonal(); render(); setTimeout(guardar, 0); if (p) p.then(refrescarLogin); };
+    const salir = root.querySelector("#ajSalir"); if (salir) salir.onclick = () => { if (S.cola.length && !demo()) { toast("Envía los pendientes antes de cerrar sesión"); return; } S.cfg.persona = null; S.cfg.token = ""; if (!demo()) { S.dias = {}; S.indic = []; S.porValidar = []; S.resumen = null; S.revLocal = []; } vista = { pantalla: "lista", tab: "hoy", key: null, dia: null }; cerrar(); const p = demo() ? null : cargarPersonal(); render(); setTimeout(guardar, 0); if (p) p.then(refrescarLogin); };
     const reset = root.querySelector("#ajReset"); if (reset) reset.onclick = () => { S = nuevoEstado(); memFotos.clear(); try { idb && idb.transaction("f", "readwrite").objectStore("f").clear(); } catch (e) {} guardar(); cerrar(); render(); toast("Demostración reiniciada"); };
   });
 }
@@ -872,6 +973,9 @@ $("app").addEventListener("click", e => {
   if (t.dataset.av) { vista.av = t.dataset.av; vista.area = null; return render(); }
   if (t.dataset.area) { vista.area = t.dataset.area; window.scrollTo(0, 0); return render(); }
   if (t.id === "volverAv") { vista.area = null; return render(); }
+  if (t.id === "btnRevisar") return revisar({ area: vista.area || "" });
+  if (t.dataset.revArea) return revisar({ area: t.dataset.revArea });
+  if (t.dataset.rev) return revisar({ programada_id: t.dataset.rev });
   if (t.id === "btnAvance") { toast("Actualizando…"); return enSegundoPlano(descargarResumen(false)).then(render); }
   if (t.dataset.v) { vista.pantalla = "validar"; vista.vkey = t.dataset.v; window.scrollTo(0, 0); return render(); }
   if (t.id === "btnRecargarVal") { toast("Actualizando…"); return enSegundoPlano(descargarPorValidar(false)).then(render); }
