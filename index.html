@@ -69,6 +69,14 @@ main{padding:14px 16px calc(env(safe-area-inset-bottom) + 96px);max-width:640px;
 .card.extra{border:2px solid var(--amb);background:var(--amb-bg)}
 .sec{font-size:13px;font-weight:650;color:var(--mut);margin:16px 2px 8px}
 .empty{text-align:center;color:var(--mut);padding:30px 10px}
+.sem{width:14px;height:14px;border-radius:50%;flex:none;display:inline-block}
+.sem.v{background:#16A34A}.sem.a{background:#EAB308}.sem.r{background:#DC2626}.sem.g{background:var(--line);border:1px solid var(--mut)}
+.av-bar{height:10px;border-radius:10px;background:var(--line);position:relative;margin:8px 0 4px}
+.av-bar i{display:block;height:100%;border-radius:10px}
+.av-bar b{position:absolute;top:-4px;width:3px;height:18px;border-radius:2px;background:var(--ink)}
+.av-row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px}
+.av-row .n{flex:1;min-width:0}.av-row .n b{display:block;font-size:15px}.av-row .n span{font-size:13px;color:var(--mut)}
+.av-row .p{font-size:17px;font-weight:650}
 .big{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:54px;border-radius:14px;border:0;background:var(--jade);color:var(--jade-ink);font-weight:650;font-size:16px}
 .big.sec2{background:var(--card);color:var(--ink);border:2px solid var(--ink)}
 .big.warn{background:transparent;color:var(--red);border:0;min-height:44px;font-weight:600}
@@ -165,7 +173,7 @@ const MOTIVOS_PAUSA = ["Comida","Lluvia","Interrupción","Otra tarea"];
 const MOTIVOS_NO = ["Falta de material","Clima","Área ocupada","Sin acceso","Otro"];
 const TIPOS_INC = ["Fuga de agua","Luminaria","Basura acumulada","Daño en área común","Otro"];
 const ZONAS = ["Alberca","Sanitarios","Asadores","Circuito 100","Circuito 200","Circuito 300","Perímetro frontal","Casa Club","Cuarto de basura","Áreas verdes"];
-const VERSION = "0.4.1";
+const VERSION = "0.5.0";
 // Servidor de producción (Apps Script de frjadebasalto). Vacío = modo demostración.
 const SERVIDOR = "https://script.google.com/macros/s/AKfycbyCgLHQMhj_Xn-0e_huWs5NHqzWQkraOCjFkz9F_Wz4j0T3PbaU6207uXTvkRgO4QfB/exec";
 
@@ -550,6 +558,105 @@ function tarjetaHtml(g, f, activa) {
     ${g.extra ? `<div style="font-size:13px;font-weight:600;color:var(--amb);margin-top:4px">Pidió: ${esc(g.extra.solicitada_por)} · Vence ${esc(g.extra.fecha_limite)}</div>` : ""}
   </button>`;
 }
+/* ============ Avance del administrador (0.5.0) ============ */
+/* Hoy: por área, % hecho y semáforo contra lo esperado a esta hora según la ruta y los minutos estándar.
+ * Semana: % de actividades cumplidas / programadas en los días cerrados, con los umbrales del catálogo.
+ * Cumplida = terminada con evidencia (por validar o validada); si un administrador la rechaza, deja de contar.
+ * La calidad del agua (actividades críticas) pone el área en rojo si no se hizo a tiempo. */
+const HECHA = ["por_validar", "validada"], FALLA = ["no_realizada", "vencida"];
+const SEM = { v: "Al ritmo", a: "Atrasado", r: "Muy atrasado", g: "Más tarde" };
+const lunesDe = f => { const d = deStr(f).getDay(); return sumar(f, d === 0 ? -6 : 1 - d); };
+const pct = (a, b) => b ? Math.floor(a / b * 100) : 0; /* hacia abajo: 84.6% se ve 84%, igual que su color */
+const ahoraMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+const hm = m => `${Math.floor(m / 60)}:${pad(Math.round(m % 60))}`;
+/* Hora planeada de término de cada actividad: ruta desde las 7:00, comida de 60 min (lunes a viernes) al pasar las 12:00. */
+function planDia(acts, f) {
+  const dow = deStr(f).getDay(), conComida = dow >= 1 && dow <= 5;
+  const orden = [...acts].sort((a, b) => { const x = RUTA_POS[a.actividad_id] || { z: 99, i: 0 }, y = RUTA_POS[b.actividad_id] || { z: 99, i: 0 }; return x.z - y.z || x.i - y.i; });
+  let t = 7 * 60, comio = !conComida; const fin = {};
+  orden.forEach(a => { if (!comio && t >= 12 * 60) { t += 60; comio = true; } t += Number(a.min_estandar) || 0; fin[a.id] = t; });
+  return fin;
+}
+function ordenArea(nombre, acts) { return Math.min(...acts.filter(a => a.area === nombre).map(a => { const p = RUTA_POS[a.actividad_id]; return p ? p.z * 100 + p.i : 9999; })); }
+/* Estado de un conjunto de actividades de un día. */
+function evaluar(acts, f, plan) {
+  const hoyF = hoy(), total = acts.length, hechas = acts.filter(a => HECHA.includes(a.estado)).length;
+  const fallas = acts.filter(a => FALLA.includes(a.estado)), rech = acts.filter(a => a.estado === "rechazada");
+  const r = { total, hechas, pct: pct(hechas, total), fallas: fallas.length, rech: rech.length };
+  if (f > hoyF) return Object.assign(r, { sem: "g", txt: "Programado" });
+  if (f < hoyF) { const u = S.resumen?.umbrales || { satisfactorio: .95, seguimiento: .85 }, x = total ? hechas / total : 1; const sem = x >= u.satisfactorio ? "v" : x >= u.seguimiento ? "a" : "r"; return Object.assign(r, { sem, txt: total ? { v: "Satisfactorio", a: "Requiere seguimiento", r: "Deficiente" }[sem] : "Sin actividades" }); }
+  const ahora = ahoraMin(), esperadas = acts.filter(a => plan[a.id] <= ahora).length;
+  r.esperadas = esperadas; r.pctEsperado = pct(esperadas, total);
+  const critFalta = acts.find(a => a.critica && !HECHA.includes(a.estado) && plan[a.id] <= ahora);
+  if (fallas.length) return Object.assign(r, { sem: "r", txt: `${fallas.length} no realizada${fallas.length > 1 ? "s" : ""}` });
+  if (critFalta) return Object.assign(r, { sem: "r", txt: "Falta calidad del agua" });
+  if (total && hechas === total) return Object.assign(r, { sem: "v", txt: "Terminado" });
+  const falta = esperadas - hechas;
+  if (rech.length && falta <= 0) return Object.assign(r, { sem: "a", txt: `${rech.length} rechazada${rech.length > 1 ? "s" : ""}` });
+  if (!esperadas && !hechas) return Object.assign(r, { sem: "g", txt: `Inicia ${hm(Math.min(...acts.map(a => plan[a.id] - (Number(a.min_estandar) || 0))))}` });
+  if (falta <= 0) return Object.assign(r, { sem: "v", txt: "Al ritmo" });
+  const enCurso = acts.some(a => a.estado === "en_proceso" || a.estado === "en_pausa");
+  if (enCurso) return Object.assign(r, { sem: "a", txt: `En proceso · ${falta} atrasada${falta > 1 ? "s" : ""}` });
+  return Object.assign(r, { sem: falta === 1 ? "a" : "r", txt: `${falta} atrasada${falta > 1 ? "s" : ""}` });
+}
+function datosResumen() {
+  if (demo()) { const out = []; Object.entries(S.dias).forEach(([f, l]) => l.forEach(a => out.push(Object.assign({ fecha: f, persona: S.cfg.persona?.nombre || "", critica: ["AL-01", "AL-02"].includes(a.actividad_id) }, a, S.local[a.id] || {})))); return out; }
+  return S.resumen?.actividades || [];
+}
+async function descargarResumen(silencioso) {
+  if (demo()) return;
+  try { const d = await api({ accion: "resumen", token: S.cfg.token, desde: lunesDe(hoy()), dias: 7 }); S.resumen = Object.assign(d, { descargado: new Date().toISOString() }); guardar(); }
+  catch (e) { if (!silencioso) toast(e.message.includes("fetch") ? "Sin conexión" : e.message); }
+}
+function filaArea(nombre, ev, clave) {
+  return `<button class="av-row" data-area="${esc(clave)}"><span class="sem ${ev.sem}" aria-label="${SEM[ev.sem]}"></span><span class="n"><b>${esc(nombre)}</b><span>${ev.hechas} de ${ev.total} · ${esc(ev.txt)}</span></span><span class="p">${ev.pct}%</span><span class="meta">›</span></button>`;
+}
+function pantallaAvance(tabs) {
+  const f = hoy(), todas = datosResumen(), modo = vista.av || "hoy";
+  const sw = `<div class="tabs" style="margin-top:-2px"><button data-av="hoy" aria-pressed="${modo === "hoy"}">Hoy</button><button data-av="semana" aria-pressed="${modo === "semana"}">Semana</button></div>`;
+  const pie = `<p class="meta" style="margin:10px 2px">${S.resumen?.descargado ? "Actualizado " + hora(S.resumen.descargado) : demo() ? "Demostración" : "Sin datos todavía"} · <button class="big warn" id="btnAvance" style="display:inline;width:auto;min-height:0;padding:0;color:var(--blue)">Actualizar</button></p>
+    <p class="meta" style="margin:0 2px 10px"><span class="sem v"></span> al ritmo o cumplido · <span class="sem a"></span> atrasado o ${Math.round((S.resumen?.umbrales?.seguimiento || .85) * 100)}–${Math.round((S.resumen?.umbrales?.satisfactorio || .95) * 100) - 1}% · <span class="sem r"></span> muy atrasado, no realizada o menos de ${Math.round((S.resumen?.umbrales?.seguimiento || .85) * 100)}% · La calidad del agua es crítica.</p>`;
+  if (!todas.length && !demo()) { $("app").innerHTML = tabs + sw + `<div class="empty">${descargando ? "Descargando el avance…" : "Sin datos. Toca Actualizar con Wi-Fi."}</div>` + pie; return; }
+  if (vista.area) return pantallaArea(tabs, todas, modo);
+  let html = tabs + sw;
+  if (modo === "hoy") {
+    const acts = todas.filter(a => a.fecha === f && a.asignada_a !== "ADMIN" || a.fecha === f && deStr(f).getDay() === 0);
+    const plan = planDia(acts, f), ev = evaluar(acts, f, plan);
+    html += `<div class="card" style="cursor:default"><div class="row2"><span class="meta">${fechaLarga(f)} · ${hm(ahoraMin())}</span><span class="sem ${ev.sem}"></span></div>
+      <div style="display:flex;align-items:baseline;gap:8px;margin-top:4px"><b style="font-size:28px">${ev.pct}%</b><span class="meta">hecho · se esperaba ${ev.pctEsperado ?? 0}% a esta hora</span></div>
+      <div class="av-bar"><i style="width:${ev.pct}%;background:${ev.sem === "r" ? "#DC2626" : ev.sem === "a" ? "#EAB308" : "#16A34A"}"></i><b style="left:calc(${Math.min(ev.pctEsperado ?? 0, 100)}% - 1px)"></b></div>
+      <div class="meta">${ev.hechas} de ${ev.total} actividades${ev.rech ? ` · ${ev.rech} rechazada${ev.rech > 1 ? "s" : ""}` : ""}${ev.fallas ? ` · ${ev.fallas} no realizada${ev.fallas > 1 ? "s" : ""}` : ""}</div></div>`;
+    const areas = [...new Set(acts.map(a => a.area))].sort((x, y) => ordenArea(x, acts) - ordenArea(y, acts));
+    html += areas.length ? areas.map(n => { const aa = acts.filter(a => a.area === n); return filaArea(n, evaluar(aa, f, plan), n); }).join("") : `<div class="empty">Hoy no hay actividades programadas.</div>`;
+  } else {
+    const lun = lunesDe(f), dias = Array.from({ length: 7 }, (_, i) => sumar(lun, i));
+    const cerrados = todas.filter(a => a.fecha >= lun && a.fecha < f);
+    const ev = evaluar(cerrados, sumar(f, -1), {});
+    html += `<div class="card" style="cursor:default"><div class="row2"><span class="meta">Semana del ${fechaLarga(lun)} · días cerrados</span><span class="sem ${cerrados.length ? ev.sem : "g"}"></span></div>
+      <div style="display:flex;align-items:baseline;gap:8px;margin-top:4px"><b style="font-size:28px">${cerrados.length ? ev.pct + "%" : "—"}</b><span class="meta">${cerrados.length ? `${ev.hechas} de ${ev.total} cumplidas` : "La semana empieza hoy; el % se calcula al cerrar cada día."}</span></div></div>`;
+    const agua = cerrados.filter(a => a.critica && !HECHA.includes(a.estado));
+    if (agua.length) html += `<div class="card" style="border-color:#DC2626;cursor:default"><b style="color:#DC2626">Calidad del agua</b><div class="meta">No se registró: ${[...new Set(agua.map(a => fechaLarga(a.fecha)))].join(", ")}</div></div>`;
+    if (cerrados.length) {
+      html += `<div class="sec">Por área (días cerrados)</div>`;
+      const areas = [...new Set(cerrados.map(a => a.area))].sort((x, y) => ordenArea(x, cerrados) - ordenArea(y, cerrados));
+      html += areas.map(n => filaArea(n, evaluar(cerrados.filter(a => a.area === n), sumar(f, -1), {}), n)).join("");
+    }
+    html += `<div class="sec">Por día</div>` + dias.map(d => { const aa = todas.filter(a => a.fecha === d); const e = evaluar(aa, d, planDia(aa, d)); return `<div class="av-row" style="cursor:default"><span class="sem ${aa.length ? e.sem : "g"}"></span><span class="n"><b>${fechaLarga(d)}${d === f ? " · hoy" : ""}</b><span>${aa.length ? (d > f ? aa.length + " programadas" : `${e.hechas} de ${e.total}${d === f ? " · en curso" : ""}`) : "Sin actividades"}</span></span><span class="p">${aa.length && d <= f ? e.pct + "%" : ""}</span></div>`; }).join("");
+  }
+  $("app").innerHTML = html + pie;
+}
+function pantallaArea(tabs, todas, modo) {
+  const f = hoy(), n = vista.area;
+  let html = tabs + `<button class="big sec2" id="volverAv" style="margin-bottom:12px">‹ Avance</button><div class="sec">${esc(n)} · ${modo === "hoy" ? "hoy" : "días cerrados de la semana"}</div>`;
+  const acts = modo === "hoy" ? todas.filter(a => a.fecha === f && a.area === n) : todas.filter(a => a.fecha >= lunesDe(f) && a.fecha < f && a.area === n);
+  const plan = modo === "hoy" ? planDia(todas.filter(a => a.fecha === f), f) : {};
+  acts.sort((a, b) => a.fecha.localeCompare(b.fecha) || (plan[a.id] || 0) - (plan[b.id] || 0));
+  html += acts.length ? acts.map(a => `<div class="card" style="cursor:default"><div class="row2"><span class="pill st-${a.estado}">${ETQ[a.estado] || a.estado}</span><span class="meta">${modo === "hoy" ? "Plan " + hm(plan[a.id] - (Number(a.min_estandar) || 0)) : fechaLarga(a.fecha)}</span></div>
+    <h3>${esc(a.actividad)}</h3><div class="meta">${esc(a.actividad_id)} · ${esc(a.persona || "")}${a.inicio ? ` · ${hora(a.inicio)}–${a.fin ? hora(a.fin) : "…"}` : ""}${a.min_efectivos ? ` · ${Math.round(a.min_efectivos)} de ${a.min_estandar} min` : ` · Estándar ${a.min_estandar} min`}${a.critica ? " · crítica" : ""}</div>
+    ${a.motivo_rechazo && a.estado === "rechazada" ? `<div style="font-size:13px;color:var(--red);margin-top:4px">“${esc(a.motivo_rechazo)}”</div>` : ""}</div>`).join("") : `<div class="empty">Sin actividades</div>`;
+  $("app").innerHTML = html;
+}
+
 /* ============ Validación del administrador ============ */
 const esAdmin = () => ["admin", "supervisor"].includes(S.cfg.persona?.rol);
 const ALERTAS = { sin_gps: "Sin GPS", muy_rapida: "Muy rápida", muy_lenta: "Muy lenta" };
@@ -646,11 +753,14 @@ function render() {
   if (vista.pantalla === "detalle" && grupoActual()) return pantallaDetalle(grupoActual());
   if (vista.pantalla === "validar" && esAdmin()) { const g = porValidar().find(x => x.key === vista.vkey); if (g) return pantallaValidarDetalle(g); }
   vista.pantalla = "lista";
-  if (vista.tab === "validar" && !esAdmin()) vista.tab = "hoy";
+  if ((vista.tab === "validar" || vista.tab === "avance") && !esAdmin()) vista.tab = "hoy";
+  if (vista.tab === "semana" && esAdmin()) vista.tab = "hoy";
   const f = hoy(), app = $("app");
   const nVal = esAdmin() ? porValidar().length : 0;
-  const tabs = `<div class="tabs">${esAdmin() ? `<button data-tab="validar" aria-pressed="${vista.tab === "validar"}">Validar${nVal ? " (" + nVal + ")" : ""}</button>` : ""}<button data-tab="hoy" aria-pressed="${vista.tab === "hoy"}">Hoy</button><button data-tab="semana" aria-pressed="${vista.tab === "semana"}">Semana</button></div>`;
+  const tabs = esAdmin() ? `<div class="tabs"><button data-tab="avance" aria-pressed="${vista.tab === "avance"}">Avance</button><button data-tab="validar" aria-pressed="${vista.tab === "validar"}">Validar${nVal ? " (" + nVal + ")" : ""}</button><button data-tab="hoy" aria-pressed="${vista.tab === "hoy"}">Mis tareas</button></div>`
+    : `<div class="tabs"><button data-tab="hoy" aria-pressed="${vista.tab === "hoy"}">Hoy</button><button data-tab="semana" aria-pressed="${vista.tab === "semana"}">Semana</button></div>`;
   if (vista.tab === "validar") return pantallaValidar(tabs);
+  if (vista.tab === "avance") return pantallaAvance(tabs);
   if (vista.tab === "semana") {
     if (vista.dia) {
       const gs = tarjetas(vista.dia);
@@ -705,10 +815,10 @@ async function login(personaId, pin) {
   if (demo()) {
     if (pin !== "1234") { toast("PIN incorrecto"); return; }
     const p = (pantallaLogin.personas || [{ id: "TRB-01", nombre: "Personal de limpieza 1", rol: "trabajador" }, { id: "ADM-01", nombre: "Administrador", rol: "admin" }]).find(x => x.id === personaId);
-    S.cfg.persona = p; S.cfg.token = "demo"; S.dias = {}; generarDemo(hoy()); vista.tab = esAdmin() ? "validar" : "hoy";
+    S.cfg.persona = p; S.cfg.token = "demo"; S.dias = {}; generarDemo(hoy()); vista.tab = esAdmin() ? "avance" : "hoy";
   } else {
     const btn = $("lgBtn"); if (btn) { btn.disabled = true; btn.textContent = "Entrando…"; }
-    try { const d = await api({ accion: "login", persona_id: personaId, pin }); S.cfg.persona = d.persona; S.cfg.token = d.token; vista.tab = esAdmin() ? "validar" : "hoy"; }
+    try { const d = await api({ accion: "login", persona_id: personaId, pin }); S.cfg.persona = d.persona; S.cfg.token = d.token; vista.tab = esAdmin() ? "avance" : "hoy"; }
     catch (e) { if (btn) { btn.disabled = false; btn.textContent = "Entrar"; } toast(e.message.includes("fetch") ? "Sin conexión: conéctate al Wi-Fi para entrar la primera vez" : e.message); return; }
     guardar(); render();
     actualizarTodo();
@@ -727,7 +837,7 @@ function refrescarLogin() {
 /* Semana y bandeja a la vez, sin bloquear la pantalla. */
 function actualizarTodo() {
   if (demo() || !S.cfg.token) return Promise.resolve();
-  return enSegundoPlano(Promise.all([descargarSemana(true), descargarPorValidar(true)])).then(render);
+  return enSegundoPlano(Promise.all([descargarSemana(true), descargarPorValidar(true), esAdmin() ? descargarResumen(true) : null])).then(render);
 }
 function ajustes() {
   abrir(`<h2 style="font-size:20px">Ajustes</h2>
@@ -744,7 +854,7 @@ function ajustes() {
       if (url !== S.cfg.url) { if (S.cola.length) { toast("Envía los pendientes antes de cambiar de servidor"); return; } S.cfg = { url, persona: null, token: "" }; S.dias = {}; S.local = {}; S.asistencia = {}; S.indic = []; }
       S.personas = []; guardar(); cerrar(); const p = cargarPersonal(); render(); await p; render();
     };
-    const salir = root.querySelector("#ajSalir"); if (salir) salir.onclick = () => { if (S.cola.length && !demo()) { toast("Envía los pendientes antes de cerrar sesión"); return; } S.cfg.persona = null; S.cfg.token = ""; if (!demo()) { S.dias = {}; S.indic = []; S.porValidar = []; } vista = { pantalla: "lista", tab: "hoy", key: null, dia: null }; cerrar(); const p = demo() ? null : cargarPersonal(); render(); setTimeout(guardar, 0); if (p) p.then(refrescarLogin); };
+    const salir = root.querySelector("#ajSalir"); if (salir) salir.onclick = () => { if (S.cola.length && !demo()) { toast("Envía los pendientes antes de cerrar sesión"); return; } S.cfg.persona = null; S.cfg.token = ""; if (!demo()) { S.dias = {}; S.indic = []; S.porValidar = []; S.resumen = null; } vista = { pantalla: "lista", tab: "hoy", key: null, dia: null }; cerrar(); const p = demo() ? null : cargarPersonal(); render(); setTimeout(guardar, 0); if (p) p.then(refrescarLogin); };
     const reset = root.querySelector("#ajReset"); if (reset) reset.onclick = () => { S = nuevoEstado(); memFotos.clear(); try { idb && idb.transaction("f", "readwrite").objectStore("f").clear(); } catch (e) {} guardar(); cerrar(); render(); toast("Demostración reiniciada"); };
   });
 }
@@ -758,7 +868,11 @@ async function cargarPersonal() {
 /* ============ Eventos ============ */
 $("app").addEventListener("click", e => {
   const t = e.target.closest("button"); if (!t) return;
-  if (t.dataset.tab) { vista.tab = t.dataset.tab; vista.dia = null; if (t.dataset.tab === "validar") enSegundoPlano(descargarPorValidar(true)).then(render); return render(); }
+  if (t.dataset.tab) { vista.tab = t.dataset.tab; vista.dia = null; vista.area = null; if (t.dataset.tab === "validar") enSegundoPlano(descargarPorValidar(true)).then(render); if (t.dataset.tab === "avance") enSegundoPlano(descargarResumen(true)).then(render); return render(); }
+  if (t.dataset.av) { vista.av = t.dataset.av; vista.area = null; return render(); }
+  if (t.dataset.area) { vista.area = t.dataset.area; window.scrollTo(0, 0); return render(); }
+  if (t.id === "volverAv") { vista.area = null; return render(); }
+  if (t.id === "btnAvance") { toast("Actualizando…"); return enSegundoPlano(descargarResumen(false)).then(render); }
   if (t.dataset.v) { vista.pantalla = "validar"; vista.vkey = t.dataset.v; window.scrollTo(0, 0); return render(); }
   if (t.id === "btnRecargarVal") { toast("Actualizando…"); return enSegundoPlano(descargarPorValidar(false)).then(render); }
   if (t.dataset.a === "volverVal") { vista.pantalla = "lista"; vista.vkey = null; return render(); }
