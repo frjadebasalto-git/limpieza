@@ -165,7 +165,7 @@ const MOTIVOS_PAUSA = ["Comida","Lluvia","Interrupción","Otra tarea"];
 const MOTIVOS_NO = ["Falta de material","Clima","Área ocupada","Sin acceso","Otro"];
 const TIPOS_INC = ["Fuga de agua","Luminaria","Basura acumulada","Daño en área común","Otro"];
 const ZONAS = ["Alberca","Sanitarios","Asadores","Circuito 100","Circuito 200","Circuito 300","Perímetro frontal","Casa Club","Cuarto de basura","Áreas verdes"];
-const VERSION = "0.4.0";
+const VERSION = "0.4.1";
 // Servidor de producción (Apps Script de frjadebasalto). Vacío = modo demostración.
 const SERVIDOR = "https://script.google.com/macros/s/AKfycbyCgLHQMhj_Xn-0e_huWs5NHqzWQkraOCjFkz9F_Wz4j0T3PbaU6207uXTvkRgO4QfB/exec";
 
@@ -224,16 +224,15 @@ function generarDemo(desde) {
 }
 
 /* ============ Tarjetas: agrupar por bloque ============ */
-/* Ruta del día (0.4.0): primero lo exterior, cuando hay menos sol; a media mañana las áreas comunes;
- * en la tarde el mantenimiento de la alberca. La apertura de la alberca (bombas, caldera, cubierta y muestra)
- * va al inicio porque es corta y deja la alberca lista para los residentes.
- * Para cambiar el orden basta con mover claves dentro de cada lista o mover las secciones. */
+/* Ruta del día (0.4.1), indicación del administrador:
+ * Grupo 2, al inicio de la jornada: vialidades y perímetros (rieles, perímetro del fraccionamiento y fachadas).
+ * Grupo 1, el resto del día: alberca, sanitarios, Casa Club y amenidades, que están juntos.
+ * Dentro del grupo 1 primero la apertura de alberca y al final su mantenimiento.
+ * Áreas verdes y basura van entre los dos grupos. Para cambiar el orden basta con mover claves o secciones. */
 const RUTA = [
-  ["Inicio · Apertura de alberca", ["AL-03", "AL-04", "AL-06", "AL-01", "AL-02"]],
-  ["Mañana · Exteriores", ["VI-06", "VI-01", "VI-02", "VI-03", "VI-04", "VI-05", "JA-05", "JA-01", "JA-02", "JA-03", "JA-04"]],
-  ["Mañana · Basura", ["RE-01", "RE-03", "RE-02"]],
-  ["Media mañana · Áreas comunes", ["CC-01", "CC-02", "CC-04", "CC-03", "CC-05", "CC-06", "SA-01", "SA-02", "SA-03", "SA-04", "SA-05", "SA-06", "AS-02", "AS-01", "AS-03"]],
-  ["Tarde · Mantenimiento de alberca", ["AL-05", "AL-08", "AL-07", "AL-09"]],
+  ["Inicio · Vialidades, perímetro y fachadas", ["VI-06", "VI-01", "VI-02", "VI-03", "VI-04", "VI-05", "JA-05", "JA-03", "JA-04"]],
+  ["Áreas verdes y basura", ["JA-01", "JA-02", "RE-01", "RE-03", "RE-02"]],
+  ["Zona alberca · Casa Club, sanitarios y alberca", ["AL-03", "AL-04", "AL-06", "AL-01", "AL-02", "CC-01", "CC-02", "CC-04", "CC-03", "CC-05", "CC-06", "SA-01", "SA-02", "SA-03", "SA-04", "SA-05", "SA-06", "AS-02", "AS-01", "AS-03", "AL-05", "AL-08", "AL-07", "AL-09"]],
   ["Cierre del día", ["CO-01", "CO-05", "CO-02", "CO-04", "CO-03"]],
 ];
 const RUTA_POS = {}; RUTA.forEach(([titulo, ids], z) => ids.forEach((id, i) => { RUTA_POS[id] = { z, i, titulo }; }));
